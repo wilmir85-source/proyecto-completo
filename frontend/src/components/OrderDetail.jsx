@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { MoneyGate } from "@/lib/permissions";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog";
 import { money, fmtDate } from "@/lib/stages";
 import { useAuth } from "@/context/AuthContext";
 import { OrderPhotos } from "@/components/OrderPhotos";
@@ -12,7 +12,7 @@ import { ShareButton } from "@/components/ShareButton";
 import { DueBadge, StageBadge } from "@/components/Badges";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { Trash2, CheckCircle2 } from "lucide-react";
+import { Trash2, CheckCircle2, X } from "lucide-react";
 
 // Separador elegante (hilo de oro)
 const Section = ({ children }) => <div className="border-t border-[#c5a572]/20 pt-4 mt-2">{children}</div>;
@@ -29,9 +29,14 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     <Dialog open={!!current} onOpenChange={(o) => !o && onClose()}>
       
       {/* EFECTO DE CRISTAL Y BORDE DORADO EN LA VENTANA */}
-      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-lg max-h-[85dvh] overflow-y-auto overflow-x-hidden overscroll-contain z-[100] bg-zinc-950/95 backdrop-blur-2xl border-[#c5a572]/40 p-4 sm:p-5 pb-[calc(7rem+env(safe-area-inset-bottom))] shadow-2xl rounded-2xl [&>*]:min-w-0" data-testid="order-detail">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-lg max-h-[85dvh] overflow-y-auto overflow-x-hidden overscroll-contain z-[100] bg-zinc-950/95 backdrop-blur-2xl border-[#c5a572]/40 p-4 sm:p-5 pb-[calc(7rem+env(safe-area-inset-bottom))] shadow-2xl rounded-2xl [&>*]:min-w-0 [&>.absolute.right-4]:hidden" data-testid="order-detail">
         {order && (
           <>
+            <div className="sticky top-1 z-30 h-0 flex justify-end pointer-events-none">
+              <DialogClose className="pointer-events-auto -mt-1 -mr-1 w-11 h-11 rounded-full flex items-center justify-center bg-zinc-900/90 border border-white/15 text-zinc-100 shadow-lg backdrop-blur-md hover:border-[#c5a572]/60 active:scale-95 transition-all" aria-label="Cerrar" data-testid="order-detail-close">
+                <X className="w-5 h-5" />
+              </DialogClose>
+            </div>
             <DialogHeader>
               <DialogTitle className="font-display text-2xl text-gold-gradient pr-10 break-words">{order.cliente}</DialogTitle>
             </DialogHeader>

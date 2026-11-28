@@ -5,6 +5,21 @@ import { fileUrl } from "@/lib/stages";
 import { ImagePlus, Loader2, X, Download } from "lucide-react";
 import { toast } from "sonner";
 
+export const uploadOrderPhotos = async (orderId, files) => {
+  let ok = 0;
+  for (const f of files) {
+    const fd = new FormData();
+    fd.append("file", f);
+    try {
+      await api.post(`/orders/${orderId}/photos`, fd);
+      ok += 1;
+    } catch (e) {
+      toast.error(e.response?.data?.detail || `Error subiendo ${f.name}`);
+    }
+  }
+  return ok;
+};
+
 export const OrderPhotos = ({ order, onChange, readOnly }) => {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
@@ -13,15 +28,7 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
 
   const upload = async (files) => {
     setUploading(true);
-    for (const f of files) {
-      const fd = new FormData();
-      fd.append("file", f);
-      try {
-        await api.post(`/orders/${order.id}/photos`, fd);
-      } catch (e) {
-        toast.error(e.response?.data?.detail || `Error subiendo ${f.name}`);
-      }
-    }
+    await uploadOrderPhotos(order.id, files);
     setUploading(false);
     if (inputRef.current) inputRef.current.value = "";
     onChange();
