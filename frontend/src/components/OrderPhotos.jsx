@@ -5,6 +5,21 @@ import { fileUrl } from "@/lib/stages";
 import { ImagePlus, Loader2, X, Download, ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
 import { toast } from "sonner";
 
+export const uploadOrderPhotos = async (orderId, files) => {
+  let ok = 0;
+  for (const f of files) {
+    const fd = new FormData();
+    fd.append("file", f);
+    try {
+      await api.post(`/orders/${orderId}/photos`, fd);
+      ok += 1;
+    } catch (e) {
+      toast.error(e.response?.data?.detail || `Error subiendo ${f.name}`);
+    }
+  }
+  return ok;
+};
+
 export const OrderPhotos = ({ order, onChange, readOnly }) => {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
@@ -15,15 +30,7 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
 
   const upload = async (files) => {
     setUploading(true);
-    for (const f of files) {
-      const fd = new FormData();
-      fd.append("file", f);
-      try {
-        await api.post(`/orders/${order.id}/photos`, fd);
-      } catch (e) {
-        toast.error(e.response?.data?.detail || `Error subiendo ${f.name}`);
-      }
-    }
+    await uploadOrderPhotos(order.id, files);
     setUploading(false);
     if (inputRef.current) inputRef.current.value = "";
     onChange();
@@ -39,8 +46,9 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
   };
 
   // --- TRUCO PARA DESCARGAR DESDE CLOUDINARY ---
-  const getDownloadUrl = (path) => {
-    const url = fileUrl(path);
+  const getDownloadUrl = (f) => {
+    const url = fileUrl(f.path, f.url);
+    // Si la foto está en Cloudinary, forzamos la descarga agregando fl_attachment
     if (url.includes("cloudinary.com")) {
       return url.replace("/upload/", "/upload/fl_attachment/");
     }
@@ -77,7 +85,7 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
       <div className="grid grid-cols-3 lg:grid-cols-2 gap-3">
         {fotos.map((f, i) => (
           <div key={f.path} className="relative group aspect-square rounded-lg overflow-hidden border border-white/10 bg-zinc-900">
-            <img src={fileUrl(f.path)} alt={f.nombre} className="w-full h-full object-cover cursor-zoom-in" onClick={() => setPreview(i)} data-testid="order-photo-img" />
+            <img src={fileUrl(f.path, f.url)} alt={f.nombre} className="w-full h-full object-cover cursor-zoom-in" onClick={() => setPreview(f)} data-testid="order-photo-img" />
             {!readOnly && <button onClick={() => remove(f.path)} className="absolute top-1 right-1 p-1 rounded-md bg-black/70 text-zinc-300 hover:text-red-400 md:opacity-0 group-hover:opacity-100 transition-opacity" data-testid="btn-delete-photo">
               <X className="w-3.5 h-3.5" />
             </button>}
@@ -103,14 +111,24 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
           {/* Flechas de navegación */}
           {fotos.length > 1 && (
             <>
-              <button onClick={(e) => { e.stopPropagation(); setPreview((i) => (i - 1 + fotos.length) % fotos.length); }}
-                className="absolute left-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-zinc-800/80 hover:bg-[#c5a572] text-white transition-colors z-10">
-                <ChevronLeft className="w-6 h-6" />
-              </button>
-              <button onClick={(e) => { e.stopPropagation(); setPreview((i) => (i + 1) % fotos.length); }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-zinc-800/80 hover:bg-[#c5a572] text-white transition-colors z-10">
-                <ChevronRight className="w-6 h-6" />
-              </button>
+              <img src={fileUrl(preview.path, preview.url)} alt="" className="max-w-[90vw] max-h-[70vh] rounded-lg object-contain mb-4" />
+              
+              <div className="flex gap-3 w-full justify-center">
+                <a 
+                  href={getDownloadUrl(preview)} 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 px-5 py-2.5 bg-[#c5a572] hover:bg-[#b08d5b] text-black font-bold rounded-lg transition-colors text-sm"
+                >
+                  <Download className="w-4 h-4" /> Descargar Foto
+                </a>
+                <button 
+                  onClick={() => setPreview(null)}
+                  className="flex items-center gap-2 px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded-lg transition-colors text-sm"
+                >
+                  <X className="w-4 h-4" /> Cerrar
+                </button>
+              </div>
             </>
           )}
 

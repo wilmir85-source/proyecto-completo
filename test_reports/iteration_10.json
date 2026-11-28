@@ -1,0 +1,41 @@
+{
+  "summary": "Frontend-only test of three mobile changes: the OrderDetail fit, the 'Solo etapas con pedidos' toggle, and the mobile card thumbnails, plus regressions. I seeded 10 TEST_ orders across Ventas, Ceras, Fabricación and Terminado, plus the existing Ana order that has 2 photos. All requested behaviours pass at 390x844 and 360x740, and the desktop views at 768 and 1440 px are unchanged. I found no blocking bugs, only minor issues (listed below).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "OrderPhotos (inside OrderDetail)", "issue": "Photos that are stored only as an external url (path is empty) show as broken images in the detail view. OrderPhotos calls fileUrl(f.path) and never passes f.url, so the src becomes /api/files/?auth=... and naturalWidth is 0. The mobile card thumbnail for the same order loads fine because OrderCard calls fileUrl(path, url). The cause is the seeded preview data, but the two components handle photos inconsistently. The same problem affects the preview lightbox at line 75.", "selector": "[data-testid='order-photo-img']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "OrderDetail at 360/390 in day theme", "issues": ["The dialog background is semi-transparent (bg-zinc-950/80 with backdrop blur), so the bottom nav labels (Inicio, Pedidos, Taller…) show through the bottom ~40px of the dialog. The dialog is still on top (elementFromPoint returns the dialog) and clicks work. This is cosmetic only; an opaque background or a dialog bottom placed above the nav would fix it.", "The close X is not sticky: it scrolls away with the content, so after scrolling down the user has to scroll back up or press outside to close the dialog."]},
+      {"screen": "Pedidos filter row (mobile)", "issues": ["toggle-hide-empty is the last item in a horizontally scrolling row. At 390px it starts offscreen, so it is hard to discover."]},
+      {"screen": "OrderDetail for a Terminado order", "issues": ["StageBadge and DueBadge both show 'TERMINADO' next to each other (existed before this change)."]}
+    ]
+  },
+  "verified": [
+    "OrderDetail at 390x844 and 360x740 (Ana order and a TEST order): order-detail scrollWidth equals clientWidth (364/364 and 334/334); no child element extends past the dialog edges; detail-folio sits within the dialog padding; btn-download-pdf, btn-share-order, btn-copy-share and btn-whatsapp-share (side by side), 'Marcar como Entregado' and 'Eliminar / Cancelar Pedido' are all fully inside the dialog with no text overflow (scrollWidth <= clientWidth). Long labels wrap to 2 lines (min-height 48px, the buttons grow to 76px).",
+    "Scrolling inside the dialog reaches the payment inputs, btn-add-abono, order-history, input-order-note, order-photos and btn-add-photo; the close X closes the dialog in all 4 runs",
+    "toggle-hide-empty: label 'Solo etapas con pedidos' changes to 'Ver todas las etapas' and aria-pressed switches; with the toggle on, sections, chips and dots all reduce to [Ventas, Ceras, Fabricación, Terminado]; localStorage pedidos_hide_empty is set to '1'/'0' and the choice persists after reload",
+    "The toggle combines with the filters: Atrasados gives [Ventas, Ceras], Por vencer gives [Ventas, Fabricación]; for María, Mis pedidos with the toggle on shows mobile-no-orders and no chips or dots",
+    "When the filter hides the active stage (Terminado), the active chip falls back to a visible stage (Ceras); tapping the last visible chip (Terminado) keeps it active",
+    "Mobile thumbnails are 64x64: the Ana order shows the first photo (naturalWidth 400) with a '+1' badge; orders without photos show the Gem icon; the wide banner order-thumb-<id> is hidden on mobile",
+    "At 768 and 1440 px: no toggle, kanban-scroll with 12 columns and 12 chips, the order-thumb banner is 314px wide, and order-thumb-mobile has display:none",
+    "Regression: on mobile, the card stage-select moved an order Ventas → Diseño 3D and, with the toggle on, the Diseño 3D section appeared; tapping a card opens the detail with the right title; no page errors"
+  ],
+  "test_report_links": ["/app/tests/seed_pedidos_test.py"],
+  "action_items": [
+    "Optional: in OrderPhotos, use fileUrl(f.path, f.url) for the thumbnail and the preview so url-only photos display.",
+    "Optional: make the OrderDetail background opaque on mobile, or keep the dialog above the bottom nav, so the nav labels do not show through.",
+    "Optional: make the dialog close X sticky on mobile."
+  ],
+  "critical_code_review_comments": [
+    "Tablero.jsx: when hideEmpty removes the current activeStage, activeStage keeps the hidden value until a scroll event updates it. In testing the fallback happened, but only because the list re-rendered and fired a scroll. Consider explicitly falling back to mobileStages[0] when the active stage is not in mobileStages.",
+    "OrderDetail DialogContent sets a large bottom padding, pb-[calc(7rem+safe-area)], even though the dialog is centred. This adds about 112px of empty space at the end of the scroll (visible in the screenshot); it works but looks odd."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "100% of requested checks (minor cosmetic issues only)"},
+  "seed_data_creation": "Created 10 TEST_ orders with /app/tests/seed_pedidos_test.py and deleted them by id (cleanup, all returned 200). DELETE archives orders, so they remain in the history. Pressing Share on the TEST_T order created a share link for that TEST order only. The Ana order was not changed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Calling the external URL from Python urllib returns 403 (likely the user agent), so use page.request.post for login inside Playwright. The Ana order's photos have path='' and an external url. The dialog close button is the last direct child button of [data-testid=order-detail]."
+}

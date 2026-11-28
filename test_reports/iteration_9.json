@@ -1,0 +1,42 @@
+{
+  "summary": "Frontend-only test of the Pedidos (Tablero.jsx) mobile-first redesign. I seeded 10 TEST_ orders across Ventas (5), Ceras (2), Fabricación (2) and Terminado (1), with past, future and missing dates. At 390x844, 767, 768 and 1440 px, almost everything works: the vertical list, sticky headers, overdue-first sorting, empty rows, dots and chips that follow the scroll, filters, opening a card, moving stages (card select and detail select), 'Marcar como Entregado', toasts at the top, the kanban, drag and drop, switching views on resize, ?stage=Ceras, and both day and night themes. There is one minor bug: tapping the last stage (Entregado) jumps back to Terminado.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "MobileStageList / StageDots", "issue": "Tapping the Entregado dot or chip leaves Terminado active. The list cannot scroll far enough to bring a short last section to the top (scrollTop is at its maximum of 2992). The scroll handler then picks Terminado because Entregado's top stays more than 24px below the list top. The same will happen to any short trailing stages when the later ones are empty.", "selector": "[data-testid='stage-dot-Entregado'], [data-testid='stage-chip-Entregado']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "OrderDetail dialog at 390px (pre-existing, not part of this change)", "issues": ["The dialog content looks clipped on the right edge: the folio box and the PDF/Share/Entregado buttons run past the dialog's right padding."]}
+    ]
+  },
+  "test_report_links": ["/app/tests/seed_pedidos_test.py"],
+  "action_items": [
+    "Mobile list: make the last stage selectable. Either add bottom padding equal to the list height minus the last section's height, or, when scrollTop >= scrollHeight - clientHeight - 2, set the active stage to the last stage (or to the stage that was clicked).",
+    "Optional: check the OrderDetail dialog for horizontal clipping at 390px."
+  ],
+  "critical_code_review_comments": [
+    "Tablero.jsx onScroll: setting the active stage on every frame during a smooth scrollIntoView from a dot or chip makes the dots and chips flicker through the stages in between. Consider skipping updates until the programmatic scroll finishes.",
+    "The review request mentions 'Listo → siguiente' and pause/return buttons, but OrderWork and OrderDetail contain no such buttons, so they could not be tested here. Only the stage select, the progress slider, 'Marcar como Entregado' and 'Eliminar' exist in the detail view.",
+    "A sticky header inside a section uses -mx-4 px-4 and works. Section ids reuse the kanban-col-* naming so that ?stage= works in both views. That is fine because only one view is mounted at a time."
+  ],
+  "verified": [
+    "390px: mobile-stage-list is present, kanban-scroll is absent; document and list scrollWidth equal clientWidth (390), so there is no horizontal scroll",
+    "All 12 stage-section-*, stage-header-* (position: sticky, 3px line in STAGE_STYLES colour) and stage-count-* elements are correct; the header stays pinned while scrolling (header top equals list top at scrollTop 300)",
+    "Ventas order: past5, past1, future2, future10, nodate; Ceras order: past3, future5",
+    "stage-empty-* shows 'Sin pedidos en esta etapa' for empty stages",
+    "Active dot is 24px wide and #c5a572 (others are 8px and grey); dot and chip follow the scroll through Ventas, Diseño 3D, Inyección, Fabricación and Terminado; the chip row scrolls along; tapping a dot or chip scrolls to the section (except Entregado, see bug)",
+    "Filters: Atrasados 3, Por vencer 2, Mis pedidos (admin) 10, Todos 10; the filter row scrolls horizontally",
+    "Tapping a card opens OrderDetail with the right title; Escape closes it; the card stage-select moves the order and shows the toast at y=16 (top-center); the detail stage select and 'Marcar como Entregado' work",
+    "1440px: kanban-scroll with 12 kanban-col-* columns and the kanban-scrollbar class; cards have 20px padding and 16px gap; drag and drop Ventas → Diseño 3D works",
+    "Resizing 390 → 1440 → 390 → 768 (kanban) → 767 (list) switches views with no page errors",
+    "?stage=Ceras on mobile scrolls to Ceras and activates its dot and chip",
+    "Night and day themes: sticky header background follows --app-bg at 82%; stage names are legible"
+  ],
+  "updated_files": ["/app/tests/seed_pedidos_test.py"],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "95%"},
+  "seed_data_creation": "Created 10 TEST_ orders through POST /api/orders as admin and deleted them by id afterwards. DELETE archives orders, so they will still appear in the history/archive.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The tailwind config overrides the font scale (text-sm = 16px, text-base = 17px), so the computed sizes 17/16px are correct. Headless Chromium hides scrollbars, so the 10px gold scrollbar could only be checked through the CSS in index.css (.kanban-scrollbar), not visually. To seed data, run 'python /app/tests/seed_pedidos_test.py'; to clean up, add the 'cleanup' argument. Theme toggle: data-testid theme-toggle."
+}

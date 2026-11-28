@@ -9,9 +9,98 @@ import { OrderDetail } from "@/components/OrderDetail";
 import { OrderCard } from "@/components/OrderCard";
 import { NewOrderDialog } from "@/components/NewOrderDialog";
 import { useFinishOrder } from "@/components/FinishOrderDialog";
-import { User, AlertTriangle, Clock } from "lucide-react";
+import { User, AlertTriangle, Clock, EyeOff, Eye } from "lucide-react";
 
 const canWork = (user, o) => ["admin", "ventas"].includes(user?.role) || o.asignado_a === user?.id || o.stage === user?.departamento;
+
+// ---- Vista móvil: lista vertical por etapa ----
+const DESKTOP_Q = "(min-width: 768px)";
+const STICKY_OFFSET = 24;
+
+const useIsDesktop = () => {
+  const [match, setMatch] = useState(() => window.matchMedia(DESKTOP_Q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(DESKTOP_Q);
+    const h = (e) => setMatch(e.matches);
+    m.addEventListener("change", h);
+    return () => m.removeEventListener("change", h);
+  }, []);
+  return match;
+};
+
+const dueRank = (o) => (o.estado_entrega === "atrasado" ? 0 : 1);
+const dueTime = (o) => (o.fecha_entrega ? new Date(o.fecha_entrega).getTime() : Infinity);
+const byDue = (a, b) => dueRank(a) - dueRank(b) || dueTime(a) - dueTime(b);
+
+const StageDots = ({ stages, active, onPick }) => (
+  <div className="flex items-center justify-center gap-1 pb-3 -mt-1" role="tablist" aria-label="Etapas" data-testid="stage-dots">
+    {stages.map((s) => (
+      <button key={s} role="tab" aria-selected={s === active} aria-label={s} onClick={() => onPick(s)}
+        className="h-6 flex items-center px-[3px]" data-testid={`stage-dot-${s}`}>
+        <span className={`block h-2 rounded-full transition-all duration-300 ${s === active ? "w-6 bg-[#c5a572]" : "w-2 bg-zinc-600"}`} />
+      </button>
+    ))}
+  </div>
+);
+
+const StageSection = ({ stage, list, renderCard }) => {
+  const a = STAGE_STYLES[stage];
+  return (
+    <section id={`kanban-col-${stage.replace(/\s+/g, "-")}`} data-stage={stage} className="stage-section" data-testid={`stage-section-${stage}`}>
+      <div className="stage-sticky sticky top-0 z-10 -mx-4 px-4 pt-3" data-testid={`stage-header-${stage}`}>
+        <div className="flex items-center justify-between pb-2">
+          <span className={`font-display text-lg tracking-wide ${a.text}`}>{stage}</span>
+          <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-300" data-testid={`stage-count-${stage}`}>{list.length}</span>
+        </div>
+        <div className={`h-[3px] rounded-full ${a.bar}`} />
+      </div>
+      {list.length === 0 ? (
+        <div className="text-sm text-zinc-400 py-3 px-1" data-testid={`stage-empty-${stage}`}>Sin pedidos en esta etapa</div>
+      ) : (
+        <div className="space-y-4 pt-4 pb-6">{list.map(renderCard)}</div>
+      )}
+    </section>
+  );
+};
+
+const MobileStageList = ({ stages, orders, activeStage, onActiveChange, renderCard }) => {
+  const ref = useRef(null);
+  const frame = useRef(0);
+  const fromScroll = useRef(activeStage);
+  const lockUntil = useRef(0);
+
+  useEffect(() => {
+    if (activeStage !== fromScroll.current) lockUntil.current = Date.now() + 900;
+  }, [activeStage]);
+
+  const onScroll = () => {
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      const c = ref.current;
+      if (!c || Date.now() < lockUntil.current) return;
+      const top = c.getBoundingClientRect().top;
+      let cur = stages[0];
+      c.querySelectorAll("[data-stage]").forEach((el) => {
+        if (el.getBoundingClientRect().top - top <= STICKY_OFFSET) cur = el.dataset.stage;
+      });
+      const atBottom = c.scrollTop + c.clientHeight >= c.scrollHeight - 4;
+      const picked = c.querySelector(`[data-stage="${activeStage}"]`);
+      if (atBottom && picked && picked.getBoundingClientRect().top < c.getBoundingClientRect().bottom) return;
+      if (cur !== activeStage) { fromScroll.current = cur; onActiveChange(cur); }
+    });
+  };
+
+  return (
+    <div ref={ref} onScroll={onScroll} className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 pb-[calc(140px+env(safe-area-inset-bottom))]" data-testid="mobile-stage-list">
+      {stages.length === 0 && (
+        <div className="py-12 text-center text-zinc-400 text-sm" data-testid="mobile-no-orders">No hay pedidos con este filtro.</div>
+      )}
+      {stages.map((s) => (
+        <StageSection key={s} stage={s} list={orders.filter((o) => o.stage === s).sort(byDue)} renderCard={renderCard} />
+      ))}
+    </div>
+  );
+};
 
 export default function Tablero() {
   const { user } = useAuth();
@@ -26,8 +115,12 @@ export default function Tablero() {
   const [dragging, setDragging] = useState(null);
   const [filterMode, setFilterMode] = useState("all");
   const [activeStage, setActiveStage] = useState("Ventas");
+  const [hideEmpty, setHideEmpty] = useState(() => localStorage.getItem("pedidos_hide_empty") === "1");
+  const toggleHideEmpty = () => setHideEmpty((v) => { localStorage.setItem("pedidos_hide_empty", v ? "0" : "1"); return !v; });
 
   const kanbanRef = useRef(null);
+  const chipRowRef = useRef(null);
+  const isDesktop = useIsDesktop();
 
   const load = () => api.get("/orders").then((r) => setOrders(r.data)).catch(() => toast.error("Error al cargar pedidos"));
 
@@ -44,7 +137,7 @@ export default function Tablero() {
       setActiveStage(stageParam);
       setTimeout(() => {
         const el = document.getElementById(`kanban-col-${stageParam.replace(/\s+/g, '-')}`);
-        if (el) el.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+        if (el) el.scrollIntoView({ behavior: 'smooth', inline: 'start', block: window.innerWidth < 768 ? 'start' : 'nearest' });
       }, 500);
     }
   }, [searchParams]);
@@ -83,21 +176,36 @@ export default function Tablero() {
     return true;
   });
 
+  const mobileStages = hideEmpty ? STAGES.filter((s) => displayOrders.some((o) => o.stage === s)) : STAGES;
+  const chipStages = isDesktop ? STAGES : mobileStages;
+
   const scrollToStage = (stageName) => {
     setActiveStage(stageName);
     const el = document.getElementById(`kanban-col-${stageName.replace(/\s+/g, '-')}`);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+      el.scrollIntoView({ behavior: 'smooth', inline: 'start', block: isDesktop ? 'nearest' : 'start' });
     }
   };
+
+  useEffect(() => {
+    const row = chipRowRef.current;
+    const chip = row?.querySelector(`[data-chip="${activeStage}"]`);
+    if (chip) row.scrollTo({ left: chip.offsetLeft - 16, behavior: 'smooth' });
+  }, [activeStage]);
+
+  const cardFor = (o) => (
+    <OrderCard key={o.id} order={o} canEdit={canWork(user, o)} canDelete={staff}
+      onOpen={() => setSelectedId(o.id)} onMove={(v) => moveTo(o.id, v)}
+      onDelete={() => remove(o.id)} onDragStart={() => setDragging(o.id)} />
+  );
 
   return (
     <div className="h-full flex flex-col bg-[#09090b] overflow-hidden">
       
-      <header className="px-4 md:px-8 pt-6 pb-0 flex flex-col gap-2 bg-[#09090b] z-30 shrink-0 border-b border-white/5">
-        <div className="flex flex-wrap gap-4 items-end justify-between">
-          <div>
-            <div className="text-sm md:text-xs uppercase tracking-[0.3em] text-zinc-400 mb-1 md:mb-2 flex items-center gap-2">
+      <header className="px-4 md:px-8 pt-4 md:pt-6 pb-0 flex flex-col gap-2 bg-[#09090b]/80 backdrop-blur-xl z-30 shrink-0 border-b border-white/5 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] md:px-8" data-testid="orders-navigator">
+        <div className="flex gap-3 items-center md:items-end justify-between">
+          <div className="min-w-0">
+            <div className="hidden md:flex text-xs uppercase tracking-[0.3em] text-zinc-400 mb-2 items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> Se actualiza solo
             </div>
             <h1 className="font-display text-2xl md:text-4xl font-light">Pedidos</h1>
@@ -105,7 +213,13 @@ export default function Tablero() {
           {staff && <NewOrderDialog users={users} onCreated={load} openSignal={searchParams.get("nuevo")} onClosed={() => clearParam("nuevo")} />}
         </div>
 
-        <div className="flex gap-2 overflow-x-auto touch-pan-x touch-pan-y scrollbar-none pb-2">
+        <div className="flex gap-2 overflow-x-auto touch-pan-x touch-pan-y scrollbar-thin pb-2">
+          {!isDesktop && (
+            <button onClick={toggleHideEmpty} aria-pressed={hideEmpty} data-testid="toggle-hide-empty"
+              className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap flex items-center gap-1.5 transition-colors ${hideEmpty ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572]/50" : "bg-zinc-900 border-zinc-800 text-zinc-400"}`}>
+              {hideEmpty ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />} {hideEmpty ? "Ver todas" : "Ocultar vacías"}
+            </button>
+          )}
           <button onClick={() => setFilterMode("all")} className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap transition-colors ${filterMode === "all" ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572]/50" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"}`}>
             Todos
           </button>
@@ -120,14 +234,16 @@ export default function Tablero() {
           </button>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto touch-pan-x touch-pan-y scrollbar-none pb-3 pt-1">
-          {STAGES.map((stage) => {
+        <div ref={chipRowRef} className="flex gap-2 overflow-x-auto touch-pan-x touch-pan-y scrollbar-thin pb-3 pt-1" data-testid="stage-chips">
+          {chipStages.map((stage) => {
             const count = displayOrders.filter((o) => o.stage === stage).length;
             const isActive = activeStage === stage;
             const stageStyle = STAGE_STYLES[stage];
             return (
               <button
                 key={stage}
+                data-chip={stage}
+                data-testid={`stage-chip-${stage}`}
                 onClick={() => scrollToStage(stage)}
                 className={`min-h-[44px] px-4 rounded-xl text-sm font-medium whitespace-nowrap transition-all flex items-center gap-1.5 ${
                   isActive 
@@ -146,16 +262,17 @@ export default function Tablero() {
             );
           })}
         </div>
+        {!isDesktop && mobileStages.length > 0 && <StageDots stages={mobileStages} active={activeStage} onPick={scrollToStage} />}
       </header>
 
-      {/* SCROLL HORIZONTAL CON EL DEDO: suave, sin barra visible, con snap */}
-      <div 
-        ref={kanbanRef} 
-        className="flex-1 overflow-x-auto overflow-y-hidden touch-pan-x snap-x snap-mandatory overscroll-x-none scrollbar-none scroll-smooth pb-28 md:pb-4" 
-        style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-        data-testid="kanban-scroll"
-      >
-        <div className="flex gap-5 md:gap-6 px-4 md:px-8 pb-6 pt-4 h-full min-w-max">
+      {!isDesktop && (
+        <MobileStageList stages={mobileStages} orders={displayOrders} activeStage={activeStage} onActiveChange={setActiveStage} renderCard={cardFor} />
+      )}
+
+      {/* ARREGLO DE SCROLL: touch-pan-x para tablets, overflow-auto en compu */}
+      {isDesktop && (
+      <div ref={kanbanRef} className="flex-1 overflow-x-auto overflow-y-hidden touch-pan-x touch-pan-y overscroll-x-contain kanban-scrollbar pb-4" data-testid="kanban-scroll">
+        <div className="flex gap-4 px-4 md:px-8 pb-6 pt-4 h-full min-w-max">
           {STAGES.map((stage) => {
             const list = displayOrders.filter((o) => o.stage === stage);
             const a = STAGE_STYLES[stage];
@@ -177,11 +294,7 @@ export default function Tablero() {
                 </div>
                 
                 <div className="flex-1 overflow-y-auto touch-pan-y space-y-4 pt-4 pr-1 pb-10 scrollbar-thin">
-                  {list.map((o) => (
-                    <OrderCard key={o.id} order={o} canEdit={canWork(user, o)} canDelete={staff}
-                      onOpen={() => setSelectedId(o.id)} onMove={(v) => moveTo(o.id, v)}
-                      onDelete={() => remove(o.id)} onDragStart={() => setDragging(o.id)} />
-                  ))}
+                  {list.map(cardFor)}
                   {list.length === 0 && (
                     <div className="text-sm text-zinc-400 py-6 text-center border border-dashed border-white/5 rounded-xl bg-zinc-900/20">
                       Sin pedidos en esta etapa
@@ -193,7 +306,8 @@ export default function Tablero() {
           })}
         </div>
       </div>
-      
+      )}
+
       <OrderDetail order={orders.find((o) => o.id === selectedId)} users={users} onClose={() => { setSelectedId(null); clearParam("pedido"); }} onChange={load} />
     </div>
   );

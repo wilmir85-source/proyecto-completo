@@ -1,4 +1,4 @@
-import { Trash2, Clock, AlertTriangle } from "lucide-react";
+import { Trash2, Clock, AlertTriangle, Gem } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { STAGES, DUE_STYLES, fileUrl, fmtDate, money } from "@/lib/stages";
 import { DueBadge, Avatar, ProgressBar } from "@/components/Badges";
@@ -16,7 +16,7 @@ export const OrderCard = ({ order: o, canEdit, canDelete, onOpen, onMove, onDele
     <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/20 to-transparent"></div>
 
     {o.fotos?.length > 0 && (
-      <div className="relative -mx-5 -mt-5 mb-4 h-32 overflow-hidden rounded-t-xl border-b border-white/5">
+      <div className="hidden md:block relative -mx-5 -mt-5 mb-4 h-32 overflow-hidden rounded-t-xl border-b border-white/5">
         <img src={fileUrl(o.fotos[0].path, o.fotos[0].url)} alt="" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-testid={`order-thumb-${o.id}`} />
         {o.fotos.length > 1 && (
           <span className="absolute bottom-1.5 right-1.5 text-xs px-2 py-0.5 rounded bg-black/80 backdrop-blur-md text-[#c5a572] border border-[#c5a572]/30 font-medium">
@@ -26,14 +26,20 @@ export const OrderCard = ({ order: o, canEdit, canDelete, onOpen, onMove, onDele
       </div>
     )}
     
-    <div className="flex items-start justify-between gap-2">
+    <div className="flex items-start justify-between gap-3">
+      <div className="md:hidden shrink-0 relative w-16 h-16 rounded-xl overflow-hidden border border-[#c5a572]/30 bg-[#c5a572]/10 flex items-center justify-center" data-testid={`order-thumb-mobile-${o.id}`}>
+        {o.fotos?.length > 0
+          ? <img src={fileUrl(o.fotos[0].path, o.fotos[0].url)} alt={`Foto de ${o.cliente}`} loading="lazy" className="w-full h-full object-cover" />
+          : <Gem className="w-6 h-6 text-[#c5a572]/70" aria-label="Sin foto" />}
+        {o.fotos?.length > 1 && <span className="absolute bottom-0.5 right-0.5 text-[11px] leading-none px-1 py-0.5 rounded bg-black/75 text-[#e3c993]">+{o.fotos.length - 1}</span>}
+      </div>
       <div className="flex-1 min-w-0">
         {/* El Folio ahora parece un sello de lujo */}
         <div className="inline-block text-xs font-mono font-bold text-[#c5a572] bg-[#c5a572]/10 px-1.5 py-0.5 rounded border border-[#c5a572]/20 mb-1 tracking-widest">
           {o.folio || "S/N"}
         </div>
-        <div className="font-medium text-sm md:text-base truncate text-zinc-100">{o.cliente}</div>
-        <div className="text-sm md:text-xs text-zinc-400 mt-0.5 line-clamp-2 leading-relaxed">{o.descripcion}</div>
+        <div className="font-semibold text-base md:text-sm truncate text-zinc-100">{o.cliente}</div>
+        <div className="text-sm text-zinc-300 mt-0.5 line-clamp-2 leading-relaxed">{o.descripcion}</div>
       </div>
       {canDelete && (
         <button onClick={(e) => { e.stopPropagation(); onDelete(); }} className="text-zinc-400 hover:text-red-400 bg-white/5 hover:bg-red-500/20 w-11 h-11 flex items-center justify-center rounded-full md:opacity-0 group-hover:opacity-100 transition-all" data-testid={`btn-delete-${o.id}`}>
