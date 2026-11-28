@@ -3,10 +3,11 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, Image as ImageIcon, Camera, X, Lock, Route } from "lucide-react";
+import { Plus, Image as ImageIcon, Camera, X, Route } from "lucide-react";
 import { uploadOrderPhotos } from "@/components/OrderPhotos";
 import { toast } from "sonner";
-import { STAGES, ORDER_TYPES, toISO, apiError, buildRoute, upsertRouteNota } from "@/lib/stages";
+import { STAGES, ORDER_TYPES, toISO, apiError } from "@/lib/stages";
+import { buildRoute, upsertRouteNota } from "@/components/OrderWork";
 import { SimpleSelect, UserSelect } from "@/components/Selects";
 
 const EMPTY = { 
@@ -23,13 +24,12 @@ const EMPTY = {
   peso_metal: "", 
   piedra: "", 
   tipo: "Fabricación",
-  es_castable: false  // ✅ AGREGADO
+  es_castable: false
 };
 
 const inp = "bg-zinc-900 border-zinc-800";
 const photoBtn = "flex items-center justify-center gap-2 min-h-[52px] text-sm font-medium text-zinc-300 border border-dashed border-white/15 rounded-xl px-3 cursor-pointer hover:border-[#c5a572]/50 hover:text-amber-400 active:scale-[0.98] transition-all";
 
-// Tipos que requieren el checkbox "Castable"
 const CASTABLE_TYPES = ["Ceras", "Inyección", "Vulcanizado", "Diseño 3D", "Diseño", "Molde", "Fabricación"];
 
 export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
@@ -57,7 +57,6 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
     setForm((f) => ({ ...f, cliente: name, telefono_cliente: c?.telefono || f.telefono_cliente }));
   };
 
-  // ✅ Calcular la ruta en vivo
   const rutaPreview = useMemo(() => {
     return buildRoute(form.tipo, form.es_castable);
   }, [form.tipo, form.es_castable]);
@@ -73,8 +72,6 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
     try {
       const match = clients.find((x) => x.nombre.toLowerCase() === form.cliente.trim().toLowerCase());
       const { anticipo: _a, ...rest } = form;
-      
-      // ✅ Guardar la ruta en las notas
       const notasConRuta = upsertRouteNota(rest.notas || "", rutaPreview);
       
       const { data } = await api.post("/orders", {
@@ -84,8 +81,8 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
         fecha_entrega: toISO(form.fecha_entrega), 
         asignado_a: form.asignado_a || null, 
         cliente_id: match?.id || null,
-        es_castable: form.es_castable,  // ✅ ENVIAR AL BACKEND
-        notas: notasConRuta,  // ✅ CON LA RUTA GUARDADA
+        es_castable: form.es_castable,
+        notas: notasConRuta,
       });
       
       if (anticipo > 0) await api.post(`/orders/${data.id}/abonos`, { monto: anticipo, nota: "Anticipo" });
@@ -102,7 +99,6 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
     setSaving(false);
   };
 
-  // Mostrar checkbox de castable solo para tipos que lo necesitan
   const showCastable = CASTABLE_TYPES.includes(form.tipo);
 
   return (
@@ -118,23 +114,19 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
         </DialogHeader>
         
         <div className="space-y-3 mt-2">
-          {/* Cliente y teléfono */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input placeholder="Cliente" list="clients-datalist" value={form.cliente} onChange={pickClient} className={inp} data-testid="input-order-cliente" />
             <datalist id="clients-datalist">{clients.map((c) => <option key={c.id} value={c.nombre} />)}</datalist>
             <Input placeholder="Teléfono cliente" value={form.telefono_cliente} onChange={set("telefono_cliente")} className={inp} data-testid="input-order-telefono" />
           </div>
           
-          {/* Descripción */}
           <Input placeholder="Descripción (anillo oro 18k, grabado, etc.)" value={form.descripcion} onChange={set("descripcion")} className={inp} data-testid="input-order-descripcion" />
           
-          {/* Etapa y Tipo de trabajo */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <SimpleSelect value={form.stage} onChange={set("stage")} options={STAGES} testid="select-order-stage" />
             <SimpleSelect value={form.tipo} onChange={set("tipo")} options={ORDER_TYPES} testid="select-order-tipo" />
           </div>
 
-          {/* ✅ CHECKBOX CASTABLE (solo para tipos que lo necesitan) */}
           {showCastable && (
             <div className="flex items-center gap-3 p-3 bg-zinc-900/50 border border-[#c5a572]/30 rounded-xl">
               <input 
@@ -151,7 +143,6 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
             </div>
           )}
 
-          {/* ✅ VISTA PREVIA DE LA RUTA */}
           <div className="p-3 bg-zinc-900/30 border border-[#c5a572]/20 rounded-xl">
             <div className="flex items-center gap-2 mb-2">
               <Route className="w-4 h-4 text-[#c5a572]" />
@@ -169,20 +160,17 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
             </div>
           </div>
 
-          {/* Precio y Anticipo */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input type="number" placeholder="Precio total" value={form.precio} onChange={set("precio")} className={inp} data-testid="input-order-precio" />
             <Input type="number" placeholder="Anticipo" value={form.anticipo} onChange={set("anticipo")} className={inp} data-testid="input-order-anticipo" />
           </div>
           
-          {/* Metal, peso, piedra */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Input placeholder="Metal (oro 18k...)" value={form.metal} onChange={set("metal")} className={inp} data-testid="input-order-metal" />
             <Input type="number" step="0.01" placeholder="Peso metal (g)" value={form.peso_metal} onChange={set("peso_metal")} className={inp} data-testid="input-order-peso" />
             <Input placeholder="Tipo de piedra" value={form.piedra} onChange={set("piedra")} className={inp} data-testid="input-order-piedra" />
           </div>
           
-          {/* Fecha y asignado */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="text-xs uppercase tracking-widest text-zinc-400">
               Fecha de entrega estimada
@@ -194,10 +182,8 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
             </label>
           </div>
           
-          {/* Notas */}
           <Input placeholder="Notas (opcional)" value={form.notas} onChange={set("notas")} className={inp} data-testid="input-order-notas" />
           
-          {/* Fotos */}
           <div className="space-y-2">
             <div className="text-xs uppercase tracking-widest text-zinc-400">
               Fotos de la joya {photos.length > 0 && `(${photos.length})`}
@@ -227,7 +213,6 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
             )}
           </div>
           
-          {/* Botón crear */}
           <Button onClick={create} disabled={saving} className="w-full bg-amber-600 hover:bg-[#c5a572] text-black" data-testid="btn-create-order">
             {saving ? (photos.length ? "Guardando y subiendo fotos..." : "Guardando...") : "Crear pedido"}
           </Button>
