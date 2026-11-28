@@ -14,6 +14,7 @@ admin, ventas (staff: see money), trabajador (no money).
 - 2026-06 (Pedidos mobile-first): <768px vertical list grouped by stage (sticky headers, 3px stage colour line, overdue-first sort, compact empty rows, scroll-synced gold dots + chips); >=768px kanban unchanged with gap-4 and a 10px gold scrollbar (.kanban-scrollbar). OrderCard text sizes only.
 - 2026-06: OrderDetail fits phones (no horizontal overflow, wrapped buttons, opaque bg); mobile 'Ocultar vacías' toggle (localStorage pedidos_hide_empty) filters list/chips/dots; mobile card 64px photo thumbnail (+N, gem placeholder); OrderPhotos supports external url photos.
 - 2026-06: Order detail close button sticky (always visible on phone); New order form: 'Tomar foto' (camera, capture=environment) + 'Elegir de galería', removable previews, uploads after creation via shared uploadOrderPhotos (OrderPhotos.jsx) to /orders/{id}/photos; toast shows folio.
+- 2026-06: Brand mandala icon extracted from user logo (transparent): public/logo.svg (embedded PNG), logo.png, favicon/apple/icon-192/512 PNGs; manifest updated (theme #c5a572); BrandMark, Login, Register, Seguimiento use /logo.svg; PDF header uses backend/assets/mandala.png.
 ## Backlog
 - P1: Notify requester when requisition status changes; delete requisition.
 - P2: Duplicate TERMINADO badges in detail.

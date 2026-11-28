@@ -1,3 +1,4 @@
+from pathlib import Path
 import asyncio
 import io
 import re
@@ -13,7 +14,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
 from core import logger, get_object, current_user, enrich_order, parse_dt, shrink_image, can_work_on
 from routes_orders import get_order_or_404
-from routes_settings import logo_bytes, get_settings
+from routes_settings import get_settings
 
 router = APIRouter(prefix="/api")
 
@@ -28,6 +29,9 @@ H1 = ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=18, textColor=INK,
 H2 = ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=11, textColor=GOLD, spaceBefore=12, spaceAfter=6)
 BODY = ParagraphStyle("body", fontName="Helvetica", fontSize=10, textColor=INK, leading=14)
 SMALL = ParagraphStyle("small", fontName="Helvetica", fontSize=8, textColor=MUTED, leading=10)
+
+
+MANDALA = (Path(__file__).parent / "assets" / "mandala.png").read_bytes()
 
 
 def compress(data: bytes) -> io.BytesIO | None:
@@ -150,7 +154,7 @@ async def order_pdf(order_id: str, tz: str = Query("America/Mexico_City"), user=
     photos = [p for p in await asyncio.gather(*(load_photo(f["path"]) for f in o["fotos"][:12])) if p]
     
     # Pasamos el parámetro is_staff a la función build_pdf
-    pdf = await asyncio.to_thread(build_pdf, o, photos, zone, await logo_bytes(), await get_settings(), is_staff)
+    pdf = await asyncio.to_thread(build_pdf, o, photos, zone, MANDALA, await get_settings(), is_staff)
     
     base = re.sub(r"[^A-Za-z0-9_-]+", "_", unicodedata.normalize("NFKD", o["cliente"]).encode("ascii", "ignore").decode()).strip("_")
     name = f"orden_{base or 'pedido'}_{o['id'][:8]}.pdf"
