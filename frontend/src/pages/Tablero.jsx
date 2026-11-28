@@ -9,7 +9,7 @@ import { OrderDetail } from "@/components/OrderDetail";
 import { OrderCard } from "@/components/OrderCard";
 import { NewOrderDialog } from "@/components/NewOrderDialog";
 import { useFinishOrder } from "@/components/FinishOrderDialog";
-import { User, AlertTriangle, Clock } from "lucide-react";
+import { User, AlertTriangle, Clock, EyeOff, Eye } from "lucide-react";
 
 const canWork = (user, o) => ["admin", "ventas"].includes(user?.role) || o.asignado_a === user?.id || o.stage === user?.departamento;
 
@@ -32,9 +32,9 @@ const dueRank = (o) => (o.estado_entrega === "atrasado" ? 0 : 1);
 const dueTime = (o) => (o.fecha_entrega ? new Date(o.fecha_entrega).getTime() : Infinity);
 const byDue = (a, b) => dueRank(a) - dueRank(b) || dueTime(a) - dueTime(b);
 
-const StageDots = ({ active, onPick }) => (
+const StageDots = ({ stages, active, onPick }) => (
   <div className="flex items-center justify-center gap-1 pb-3 -mt-1" role="tablist" aria-label="Etapas" data-testid="stage-dots">
-    {STAGES.map((s) => (
+    {stages.map((s) => (
       <button key={s} role="tab" aria-selected={s === active} aria-label={s} onClick={() => onPick(s)}
         className="h-6 flex items-center px-[3px]" data-testid={`stage-dot-${s}`}>
         <span className={`block h-2 rounded-full transition-all duration-300 ${s === active ? "w-6 bg-[#c5a572]" : "w-2 bg-zinc-600"}`} />
@@ -63,7 +63,7 @@ const StageSection = ({ stage, list, renderCard }) => {
   );
 };
 
-const MobileStageList = ({ orders, activeStage, onActiveChange, renderCard }) => {
+const MobileStageList = ({ stages, orders, activeStage, onActiveChange, renderCard }) => {
   const ref = useRef(null);
   const frame = useRef(0);
   const fromScroll = useRef(activeStage);
@@ -79,7 +79,7 @@ const MobileStageList = ({ orders, activeStage, onActiveChange, renderCard }) =>
       const c = ref.current;
       if (!c || Date.now() < lockUntil.current) return;
       const top = c.getBoundingClientRect().top;
-      let cur = STAGES[0];
+      let cur = stages[0];
       c.querySelectorAll("[data-stage]").forEach((el) => {
         if (el.getBoundingClientRect().top - top <= STICKY_OFFSET) cur = el.dataset.stage;
       });
@@ -92,7 +92,10 @@ const MobileStageList = ({ orders, activeStage, onActiveChange, renderCard }) =>
 
   return (
     <div ref={ref} onScroll={onScroll} className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 pb-[calc(140px+env(safe-area-inset-bottom))]" data-testid="mobile-stage-list">
-      {STAGES.map((s) => (
+      {stages.length === 0 && (
+        <div className="py-12 text-center text-zinc-400 text-sm" data-testid="mobile-no-orders">No hay pedidos con este filtro.</div>
+      )}
+      {stages.map((s) => (
         <StageSection key={s} stage={s} list={orders.filter((o) => o.stage === s).sort(byDue)} renderCard={renderCard} />
       ))}
     </div>
@@ -112,6 +115,8 @@ export default function Tablero() {
   const [dragging, setDragging] = useState(null);
   const [filterMode, setFilterMode] = useState("all");
   const [activeStage, setActiveStage] = useState("Ventas");
+  const [hideEmpty, setHideEmpty] = useState(() => localStorage.getItem("pedidos_hide_empty") === "1");
+  const toggleHideEmpty = () => setHideEmpty((v) => { localStorage.setItem("pedidos_hide_empty", v ? "0" : "1"); return !v; });
 
   const kanbanRef = useRef(null);
   const chipRowRef = useRef(null);
@@ -171,6 +176,9 @@ export default function Tablero() {
     return true;
   });
 
+  const mobileStages = hideEmpty ? STAGES.filter((s) => displayOrders.some((o) => o.stage === s)) : STAGES;
+  const chipStages = isDesktop ? STAGES : mobileStages;
+
   const scrollToStage = (stageName) => {
     setActiveStage(stageName);
     const el = document.getElementById(`kanban-col-${stageName.replace(/\s+/g, '-')}`);
@@ -218,10 +226,16 @@ export default function Tablero() {
           <button onClick={() => setFilterMode("soon")} className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap flex items-center gap-1.5 transition-colors ${filterMode === "soon" ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/50" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"}`}>
             <Clock className="w-3 h-3" /> {soonOrders.length} Por vencer
           </button>
+          {!isDesktop && (
+            <button onClick={toggleHideEmpty} aria-pressed={hideEmpty} data-testid="toggle-hide-empty"
+              className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap flex items-center gap-1.5 transition-colors ${hideEmpty ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572]/50" : "bg-zinc-900 border-zinc-800 text-zinc-400"}`}>
+              {hideEmpty ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />} {hideEmpty ? "Ver todas las etapas" : "Solo etapas con pedidos"}
+            </button>
+          )}
         </div>
 
         <div ref={chipRowRef} className="flex gap-2 overflow-x-auto touch-pan-x touch-pan-y scrollbar-thin pb-3 pt-1" data-testid="stage-chips">
-          {STAGES.map((stage) => {
+          {chipStages.map((stage) => {
             const count = displayOrders.filter((o) => o.stage === stage).length;
             const isActive = activeStage === stage;
             const stageStyle = STAGE_STYLES[stage];
@@ -248,11 +262,11 @@ export default function Tablero() {
             );
           })}
         </div>
-        {!isDesktop && <StageDots active={activeStage} onPick={scrollToStage} />}
+        {!isDesktop && mobileStages.length > 0 && <StageDots stages={mobileStages} active={activeStage} onPick={scrollToStage} />}
       </header>
 
       {!isDesktop && (
-        <MobileStageList orders={displayOrders} activeStage={activeStage} onActiveChange={setActiveStage} renderCard={cardFor} />
+        <MobileStageList stages={mobileStages} orders={displayOrders} activeStage={activeStage} onActiveChange={setActiveStage} renderCard={cardFor} />
       )}
 
       {/* ARREGLO DE SCROLL: touch-pan-x para tablets, overflow-auto en compu */}

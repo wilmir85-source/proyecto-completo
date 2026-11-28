@@ -29,26 +29,26 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     <Dialog open={!!current} onOpenChange={(o) => !o && onClose()}>
       
       {/* EFECTO DE CRISTAL Y BORDE DORADO EN LA VENTANA */}
-      <DialogContent className="w-[95vw] sm:max-w-lg max-h-[85vh] overflow-y-auto z-[100] bg-zinc-950/80 backdrop-blur-2xl border-[#c5a572]/40 p-5 pb-28 shadow-2xl rounded-2xl">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-lg max-h-[85dvh] overflow-y-auto overflow-x-hidden overscroll-contain z-[100] bg-zinc-950/80 backdrop-blur-2xl border-[#c5a572]/40 p-4 sm:p-5 pb-[calc(7rem+env(safe-area-inset-bottom))] shadow-2xl rounded-2xl [&>*]:min-w-0" data-testid="order-detail">
         {order && (
           <>
             <DialogHeader>
-              <DialogTitle className="font-display text-2xl text-gold-gradient pr-8">{order.cliente}</DialogTitle>
+              <DialogTitle className="font-display text-2xl text-gold-gradient pr-10 break-words">{order.cliente}</DialogTitle>
             </DialogHeader>
             
             {/* FOLIO ESTILO SELLO DE LUJO */}
-            <div className="inline-block text-xs font-mono font-bold text-[#c5a572] bg-[#c5a572]/10 px-2 py-0.5 rounded border border-[#c5a572]/30 mb-3 mt-1 tracking-widest">
+            <div className="inline-block max-w-full break-all text-xs font-mono font-bold text-[#c5a572] bg-[#c5a572]/10 px-2 py-0.5 rounded border border-[#c5a572]/30 mb-3 mt-1 tracking-wider sm:tracking-widest" data-testid="detail-folio">
               FOLIO: {order.folio || "S/N"}
             </div>
             
-            <div className="space-y-4">
+            <div className="space-y-4 min-w-0">
               <div className="flex flex-wrap gap-2 items-center">
                 <StageBadge stage={order.stage} />
                 <DueBadge status={order.estado_entrega} testid="detail-due-status" />
                 <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
               </div>
               
-              <p className="text-sm text-zinc-300 bg-white/5 p-3 rounded-lg border border-white/5">{order.descripcion}</p>
+              <p className="text-sm text-zinc-300 bg-white/5 p-3 rounded-lg border border-white/5 break-words">{order.descripcion}</p>
               
               <div className="text-xs text-zinc-400 flex flex-wrap gap-x-6 gap-y-2 bg-black/20 p-3 rounded-lg">
                 {order.telefono_cliente && <span>Teléfono: <span className="text-zinc-200">{order.telefono_cliente}</span></span>}
@@ -58,7 +58,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
               
               {order.notas && <p className="text-xs text-zinc-400 italic">Nota: {order.notas}</p>}
               
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2 min-w-0 [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-[48px] [&_button]:py-3 [&_button]:text-center [&_a]:whitespace-normal [&_a]:h-auto [&_a]:min-h-[48px]" data-testid="detail-actions">
                 {canEdit && <PdfButton order={order} />}
                 {staff && <ShareButton order={order} />}
               </div>
