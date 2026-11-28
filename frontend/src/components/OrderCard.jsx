@@ -32,8 +32,8 @@ export const OrderCard = ({ order: o, canEdit, canDelete, onOpen, onMove, onDele
         <div className="inline-block text-xs font-mono font-bold text-[#c5a572] bg-[#c5a572]/10 px-1.5 py-0.5 rounded border border-[#c5a572]/20 mb-1 tracking-widest">
           {o.folio || "S/N"}
         </div>
-        <div className="font-medium text-sm truncate text-zinc-100">{o.cliente}</div>
-        <div className="text-xs text-zinc-400 mt-0.5 line-clamp-2 leading-relaxed">{o.descripcion}</div>
+        <div className="font-semibold text-base md:text-sm truncate text-zinc-100">{o.cliente}</div>
+        <div className="text-sm text-zinc-300 mt-0.5 line-clamp-2 leading-relaxed">{o.descripcion}</div>
       </div>
       {canDelete && (
         <button onClick={(e) => { e.stopPropagation(); onDelete(); }} className="text-zinc-400 hover:text-red-400 bg-white/5 hover:bg-red-500/20 w-11 h-11 flex items-center justify-center rounded-full md:opacity-0 group-hover:opacity-100 transition-all" data-testid={`btn-delete-${o.id}`}>

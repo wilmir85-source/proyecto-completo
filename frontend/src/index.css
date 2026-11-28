@@ -139,6 +139,20 @@ svg.lucide { stroke-width: 1.5; }
   .no-scrollbar { scrollbar-width: none; }
 }
 
+/* Kanban PC: barra horizontal visible dorada */
+.kanban-scrollbar { scrollbar-width: auto; scrollbar-color: #c5a572 var(--glass-edge); }
+.kanban-scrollbar::-webkit-scrollbar { height: 10px; }
+.kanban-scrollbar::-webkit-scrollbar-track { background: var(--glass-edge); border-radius: 9999px; margin: 0 24px; }
+.kanban-scrollbar::-webkit-scrollbar-thumb { background: #c5a572; border-radius: 9999px; border: 0; }
+.kanban-scrollbar::-webkit-scrollbar-thumb:hover { background: #d4b88a; }
+
+/* Pedidos móvil: encabezado de etapa fijo con cristal */
+.stage-sticky {
+  background: color-mix(in srgb, var(--app-bg) 82%, transparent);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+}
+
 /* =========================================
    CRISTAL (glassmorphism suave)
    ========================================= */
