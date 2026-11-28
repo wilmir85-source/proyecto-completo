@@ -66,18 +66,27 @@ const StageSection = ({ stage, list, renderCard }) => {
 const MobileStageList = ({ orders, activeStage, onActiveChange, renderCard }) => {
   const ref = useRef(null);
   const frame = useRef(0);
+  const fromScroll = useRef(activeStage);
+  const lockUntil = useRef(0);
+
+  useEffect(() => {
+    if (activeStage !== fromScroll.current) lockUntil.current = Date.now() + 900;
+  }, [activeStage]);
 
   const onScroll = () => {
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {
       const c = ref.current;
-      if (!c) return;
+      if (!c || Date.now() < lockUntil.current) return;
       const top = c.getBoundingClientRect().top;
       let cur = STAGES[0];
       c.querySelectorAll("[data-stage]").forEach((el) => {
         if (el.getBoundingClientRect().top - top <= STICKY_OFFSET) cur = el.dataset.stage;
       });
-      if (cur !== activeStage) onActiveChange(cur);
+      const atBottom = c.scrollTop + c.clientHeight >= c.scrollHeight - 4;
+      const picked = c.querySelector(`[data-stage="${activeStage}"]`);
+      if (atBottom && picked && picked.getBoundingClientRect().top < c.getBoundingClientRect().bottom) return;
+      if (cur !== activeStage) { fromScroll.current = cur; onActiveChange(cur); }
     });
   };
 
