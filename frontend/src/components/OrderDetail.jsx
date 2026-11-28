@@ -29,7 +29,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     <Dialog open={!!current} onOpenChange={(o) => !o && onClose()}>
       
       {/* EFECTO DE CRISTAL Y BORDE DORADO EN LA VENTANA */}
-      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-lg max-h-[85dvh] overflow-y-auto overflow-x-hidden overscroll-contain z-[100] bg-zinc-950/80 backdrop-blur-2xl border-[#c5a572]/40 p-4 sm:p-5 pb-[calc(7rem+env(safe-area-inset-bottom))] shadow-2xl rounded-2xl [&>*]:min-w-0" data-testid="order-detail">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-lg max-h-[85dvh] overflow-y-auto overflow-x-hidden overscroll-contain z-[100] bg-zinc-950/95 backdrop-blur-2xl border-[#c5a572]/40 p-4 sm:p-5 pb-[calc(7rem+env(safe-area-inset-bottom))] shadow-2xl rounded-2xl [&>*]:min-w-0" data-testid="order-detail">
         {order && (
           <>
             <DialogHeader>

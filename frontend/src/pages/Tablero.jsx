@@ -214,6 +214,12 @@ export default function Tablero() {
         </div>
 
         <div className="flex gap-2 overflow-x-auto touch-pan-x touch-pan-y scrollbar-thin pb-2">
+          {!isDesktop && (
+            <button onClick={toggleHideEmpty} aria-pressed={hideEmpty} data-testid="toggle-hide-empty"
+              className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap flex items-center gap-1.5 transition-colors ${hideEmpty ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572]/50" : "bg-zinc-900 border-zinc-800 text-zinc-400"}`}>
+              {hideEmpty ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />} {hideEmpty ? "Ver todas" : "Ocultar vacías"}
+            </button>
+          )}
           <button onClick={() => setFilterMode("all")} className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap transition-colors ${filterMode === "all" ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572]/50" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"}`}>
             Todos
           </button>
@@ -226,12 +232,6 @@ export default function Tablero() {
           <button onClick={() => setFilterMode("soon")} className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap flex items-center gap-1.5 transition-colors ${filterMode === "soon" ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/50" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"}`}>
             <Clock className="w-3 h-3" /> {soonOrders.length} Por vencer
           </button>
-          {!isDesktop && (
-            <button onClick={toggleHideEmpty} aria-pressed={hideEmpty} data-testid="toggle-hide-empty"
-              className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap flex items-center gap-1.5 transition-colors ${hideEmpty ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572]/50" : "bg-zinc-900 border-zinc-800 text-zinc-400"}`}>
-              {hideEmpty ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />} {hideEmpty ? "Ver todas las etapas" : "Solo etapas con pedidos"}
-            </button>
-          )}
         </div>
 
         <div ref={chipRowRef} className="flex gap-2 overflow-x-auto touch-pan-x touch-pan-y scrollbar-thin pb-3 pt-1" data-testid="stage-chips">

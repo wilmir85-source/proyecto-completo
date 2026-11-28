@@ -36,8 +36,8 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
   };
 
   // --- TRUCO PARA DESCARGAR DESDE CLOUDINARY ---
-  const getDownloadUrl = (path) => {
-    const url = fileUrl(path);
+  const getDownloadUrl = (f) => {
+    const url = fileUrl(f.path, f.url);
     // Si la foto está en Cloudinary, forzamos la descarga agregando fl_attachment
     if (url.includes("cloudinary.com")) {
       return url.replace("/upload/", "/upload/fl_attachment/");
@@ -51,7 +51,7 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
       <div className="grid grid-cols-3 gap-3">
         {fotos.map((f) => (
           <div key={f.path} className="relative group aspect-square rounded-lg overflow-hidden border border-white/10 bg-zinc-900">
-            <img src={fileUrl(f.path)} alt={f.nombre} className="w-full h-full object-cover cursor-zoom-in" onClick={() => setPreview(f.path)} data-testid="order-photo-img" />
+            <img src={fileUrl(f.path, f.url)} alt={f.nombre} className="w-full h-full object-cover cursor-zoom-in" onClick={() => setPreview(f)} data-testid="order-photo-img" />
             {!readOnly && <button onClick={() => remove(f.path)} className="absolute top-1 right-1 p-1 rounded-md bg-black/70 text-zinc-300 hover:text-red-400 md:opacity-0 group-hover:opacity-100 transition-opacity" data-testid="btn-delete-photo">
               <X className="w-3.5 h-3.5" />
             </button>}
@@ -72,7 +72,7 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
         <DialogContent className="max-w-[95vw] w-auto bg-zinc-950 border-zinc-800 p-4 z-[999] flex flex-col items-center rounded-2xl shadow-2xl" data-testid="photo-preview">
           {preview && (
             <>
-              <img src={fileUrl(preview)} alt="" className="max-w-[90vw] max-h-[70vh] rounded-lg object-contain mb-4" />
+              <img src={fileUrl(preview.path, preview.url)} alt="" className="max-w-[90vw] max-h-[70vh] rounded-lg object-contain mb-4" />
               
               <div className="flex gap-3 w-full justify-center">
                 <a 
