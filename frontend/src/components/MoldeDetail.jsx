@@ -58,7 +58,7 @@ export const MoldeDetail = ({ moldId, libraries: libsProp, onClose, onChanged, o
         <DialogBar title={mold ? form?.nombre || "Molde" : "Cargando…"} sub={mold ? <span className="font-mono text-[var(--m-gold)]">{mold.numero}</span> : "Abriendo ficha"} onClose={onClose} />
         {!form ? <div className="py-20 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-[#c5a572]" /></div> : (
           <div className="px-5 sm:px-7 py-5 space-y-5">
-            <fieldset disabled={readOnly} className="min-w-0"><MoldeForm form={form} setForm={setForm} libraries={libraries} /></fieldset>
+            <fieldset disabled={readOnly} className="min-w-0"><MoldeForm form={form} setForm={setForm} libraries={libsProp || libraries} /></fieldset>
             <Section n={6} title="Estadísticas">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <Stat label="Fecha de creación" value={fmtDate(mold.created_at)} testid="mold-stat-created" />
