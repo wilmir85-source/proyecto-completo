@@ -13,6 +13,7 @@ import { OrderPayments } from "@/components/OrderPayments";
 import { OrderHistory } from "@/components/OrderHistory";
 import { PdfButton } from "@/components/PdfButton";
 import { ShareButton } from "@/components/ShareButton";
+import { OrderMoldCard } from "@/components/OrderMoldCard";
 import { DueBadge, StageBadge } from "@/components/Badges";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -98,6 +99,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
               <RouteBlock order={order} />
               <p className="text-sm text-zinc-300 bg-white/5 p-3 rounded-lg border border-white/5 break-words">{order.descripcion}</p>
               <Specs order={order} staff={staff} />
+              {order.molde_id && <OrderMoldCard moldId={order.molde_id} />}
               
               <div className="text-xs text-zinc-400 flex flex-wrap gap-x-6 gap-y-2 bg-black/20 p-3 rounded-lg">
                 {order.telefono_cliente && <span>Teléfono: <span className="text-zinc-200">{order.telefono_cliente}</span></span>}

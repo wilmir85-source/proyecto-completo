@@ -11,6 +11,7 @@ import { ResinTag } from "@/components/ResinTag";
 import { toast } from "sonner";
 import { WORK_TYPES, METALS, PAY_METHODS, buildRoute, resinOf, toISO, apiError } from "@/lib/stages";
 import { UserSelect } from "@/components/Selects";
+import { MoldPicker } from "@/components/MoldPicker";
 
 const EMPTY = {
   cliente: "", telefono_cliente: "", correo_cliente: "", descripcion: "", metal: "", peso_metal: "", piedra: "", cantidad_piedras: "",
@@ -74,6 +75,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
   useEffect(() => { if (openSignal) setOpen(true); }, [openSignal]);
   const [form, setForm] = useState(EMPTY);
   const [photos, setPhotos] = useState([]);
+  const [moldeId, setMoldeId] = useState("");
   const [saving, setSaving] = useState(false);
   const [clients, setClients] = useState([]);
   useEffect(() => { if (open) api.get("/clients").then((r) => setClients(r.data)).catch(() => {}); }, [open]);
@@ -102,6 +104,8 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
         metodo_pago_anticipo: anticipo > 0 ? opt(form.metodo_pago_anticipo) : null, precio, anticipo,
         fecha_entrega: toISO(form.fecha_entrega), asignado_a: form.asignado_a || null, cliente_id: match?.id || null,
       });
+      if (moldeId) await api.post(`/molds/${moldeId}/use`, { order_id: data.id }).catch(() => toast.warning("No se pudo asociar el molde"));
+      setMoldeId("");
       const subidas = photos.length ? await uploadOrderPhotos(data.id, photos) : 0;
       toast.success(`Pedido ${data.folio || ""} creado${subidas ? ` con ${subidas} foto(s)` : ""}`.replace("  ", " "));
       setOpen(false); onClosed?.(); setForm(EMPTY); setPhotos([]);
@@ -140,6 +144,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
               <Input placeholder="Medida / talla · ej. Talla 7 o 17mm" value={form.medida_talla} onChange={set("medida_talla")} className={inp} data-testid="input-order-medida" />
               <Input placeholder="Grabado (opcional) · texto" value={form.grabado} onChange={set("grabado")} className={inp} data-testid="input-order-grabado" />
             </div>
+            <MoldPicker value={moldeId} onChange={setMoldeId} />
           </Group>
 
           <Group title="Tipo de trabajo">
