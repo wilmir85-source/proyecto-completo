@@ -4,8 +4,9 @@ import { toast } from "sonner";
 import { FileText, Trash2, FolderOpen, Loader2, Camera, Images, Pencil, Plus, Search, LayoutGrid, X } from "lucide-react";
 
 export default function Moldes() {
+  const { user } = useAuth();
+  const canPublish = ["admin", "ventas"].includes(user?.role);
   const [libraries, setLibraries] = useState([]);
-  const [selectedLib, setSelectedLib] = useState(null);
   const [molds, setMolds] = useState([]);
   const [search, setSearch] = useState("");
   
@@ -17,35 +18,20 @@ export default function Moldes() {
   const [newLibName, setNewLibName] = useState("");
   const [showNewLib, setShowNewLib] = useState(false);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [formData, setFormData] = useState({ numero: "", tipo: "", carrera: "", medida: "", notas: "", foto_url: "" });
-  
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchTitle, setBatchTitle] = useState("");
   const [batchMoldes, setBatchMoldes] = useState([]);
-  
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [progress, setProgress] = useState(0);
   const [currentSheet, setCurrentSheet] = useState(0);
   const [totalSheets, setTotalSheets] = useState(0);
-
   const singleFileRef = useRef(null);
   const multipleFileRef = useRef(null);
-  const photoInputRef = useRef(null);
 
   const loadLibraries = useCallback(async () => {
-    try {
-      const r = await api.get("/libraries");
-      setLibraries(r.data);
-    } catch { toast.error("Error al cargar carpetas"); }
+    try { const r = await api.get("/libraries"); setLibraries(r.data); } catch { toast.error("Error al cargar colecciones"); }
   }, []);
-
-  useEffect(() => { loadLibraries(); }, [loadLibraries]);
-
   const loadMolds = useCallback(async () => {
     if (!selectedLib) return;
     try {
@@ -89,15 +75,10 @@ export default function Moldes() {
       toast.success("Carpeta creada");
     } catch { toast.error("Error al crear"); }
   };
-
-  const handleDeleteLibrary = async (e, lib) => {
-    e.stopPropagation();
-    if (!window.confirm(`¿Borrar carpeta "${lib.nombre}" y TODOS sus moldes?`)) return;
-    try {
-      await api.delete(`/libraries/${lib.id}`);
-      toast.success("Carpeta eliminada");
-      await loadLibraries();
-    } catch { toast.error("Error al borrar"); }
+  const deleteLibrary = async (lib) => {
+    if (!window.confirm(`¿Borrar la colección "${lib.nombre}"? Sus moldes NO se borran, quedan en "Sin colección".`)) return;
+    try { await api.delete(`/libraries/${lib.id}`); if (f.lib === lib.id) setF((p) => ({ ...p, lib: "" })); await Promise.all([loadLibraries(), loadMolds()]); toast.success("Colección eliminada"); }
+    catch { toast.error("Error al borrar"); }
   };
 
   const openNewModal = () => {
@@ -106,47 +87,20 @@ export default function Moldes() {
     setIsEditMode(true);
     setModalOpen(true);
   };
-
-  const openViewModal = (molde) => {
-    setEditing(molde);
-    setFormData({ 
-      numero: molde.numero || "", 
-      tipo: molde.tipo || "", 
-      carrera: molde.carrera || "", 
-      medida: molde.medida || "", 
-      notas: molde.notas || "",
-      foto_url: molde.foto_url || ""
-    });
-    setIsEditMode(false);
-    setModalOpen(true);
+  const onScanContinue = ({ libId, newName, multiple }) => {
+    setScanTarget({ libId, newName });
+    setScanAsk(false);
+    pickFiles(multiple);
   };
 
-  const handlePhotoUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingPhoto(true);
-    try {
-      const data = new FormData();
-      data.append("file", file);
-      const r = await api.post("/molds/upload-photo", data, { headers: { "Content-Type": "multipart/form-data" } });
-      if (r.data?.url) {
-        setFormData(prev => ({ ...prev, foto_url: r.data.url }));
-        toast.success("Foto subida correctamente");
-      }
-    } catch {
-      toast.error("Error al subir la foto");
-    } finally {
-      setUploadingPhoto(false);
-    }
-  };
-
+  // --- OCR existente: mismo flujo (foto → /molds/scan → revisar → guardar) ---
   const processFiles = async (files) => {
     if (files.length === 0) return;
     setScanning(true);
     setTotalSheets(files.length);
     setCurrentSheet(1);
     setProgress(0);
-    
+
     let allExtractedMolds = [];
     let mainTitle = "";
 
@@ -158,7 +112,7 @@ export default function Moldes() {
         const formData = new FormData();
         formData.append("file", files[i]);
         const r = await api.post("/molds/scan", formData, { headers: { "Content-Type": "multipart/form-data" } });
-        
+
         if (r.data?.moldes && r.data.moldes.length > 0) {
           allExtractedMolds = [...allExtractedMolds, ...r.data.moldes];
           if (!mainTitle && r.data.titulo) mainTitle = r.data.titulo;
@@ -180,7 +134,7 @@ export default function Moldes() {
       toast.success(`¡Se extrajeron ${allExtractedMolds.length} moldes!`);
     } else {
       toast.info("Ninguna foto arrojó resultados. Escribe uno a mano.");
-      openNewModal();
+      setNewOpen(true);
     }
 
     if (singleFileRef.current) singleFileRef.current.value = "";
@@ -190,13 +144,22 @@ export default function Moldes() {
   const saveBatch = async () => {
     setSaving(true);
     try {
+      let libId = scanTarget.libId;
+      if (!libId && scanTarget.newName) {
+        const lib = await createLibrary(scanTarget.newName);
+        if (!lib) throw new Error("lib");
+        libId = lib.id;
+        setScanTarget({ libId, newName: "" });
+      }
+      const fallidos = [];
       for (const molde of batchMoldes) {
         if (molde.numero.trim()) {
           const tipoFinal = molde.tipo || "General"; 
           await api.post("/molds", { libreria_id: selectedLib.id, ...molde, tipo: tipoFinal });
         }
       }
-      toast.success("¡Lista guardada exitosamente!");
+      if (fallidos.length) toast.warning(`${fallidos.length} no se guardaron`, { description: fallidos.join(" · "), duration: 10000 });
+      if (fallidos.length < batchMoldes.length) toast.success("¡Lista guardada exitosamente!");
       setBatchOpen(false);
       setBatchMoldes([]);
       await loadMolds();
@@ -297,6 +260,12 @@ export default function Moldes() {
     fab: { position: "fixed", bottom: "85px", right: "20px", background: "linear-gradient(135deg, #f0d391 0%, #d2ab62 50%, #b08033 100%)", color: "#23180a", width: "55px", height: "55px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 15px rgba(212,175,55,0.4)", zIndex: 50, border: "none" },
   };
 
+  const scanLibName = scanTarget.newName || libraries.find((l) => l.id === scanTarget.libId)?.nombre || "Sin colección";
+  const sidebar = (
+    <MoldeSidebar f={f} setF={setF} counts={counts} libraries={libraries}
+      onNew={() => { setDrawer(false); setNewOpen(true); }} onScan={startScan} onCreateLib={createLibrary} onDeleteLib={deleteLibrary} canPublish={canPublish} onShareCatalog={shareCatalog} />
+  );
+
   return (
     <div style={s.page}>
       
@@ -323,36 +292,18 @@ export default function Moldes() {
         </button>
       )}
 
-      {!selectedLib && (
-        <>
-          {!showNewLib ? (
-            <button style={s.btnAddLib} onClick={() => setShowNewLib(true)}>
-              + Nueva Colección / Cuaderno
-            </button>
-          ) : (
-            <div style={{ marginBottom: "20px" }}>
-              <input autoFocus style={s.inputNewLib} placeholder="Ej. Anillos, Dijes..." value={newLibName} onChange={(e) => setNewLibName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleCreateLibrary()} />
-              <div style={{ display: "flex", gap: "10px" }}>
-                <button style={{ ...s.btnPrimary, flex: 1 }} onClick={handleCreateLibrary}>Guardar Carpeta</button>
-                <button style={{ ...s.btnSecondary, flex: 1 }} onClick={() => { setShowNewLib(false); setNewLibName(""); }}>Cancelar</button>
-              </div>
+      <section className="flex-1 min-w-0">
+        <div className="sticky top-0 lg:top-0 z-30 px-4 lg:px-0 pt-3 pb-3 bg-[var(--m-inset)]/85 lg:bg-transparent backdrop-blur-xl lg:backdrop-blur-0 border-b border-[#c5a572]/15 lg:border-0">
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setDrawer(true)} aria-label="Abrir categorías y filtros" className="lg:hidden shrink-0 w-12 h-12 rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface)] flex items-center justify-center" data-testid="btn-open-mold-drawer"><Menu className="w-5 h-5" /></button>
+            <div className="relative flex-1">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--m-gold)]" />
+              <input value={f.search} onChange={(e) => setF((p) => ({ ...p, search: e.target.value }))} placeholder="Buscar por nombre, número o descripción..."
+                className="w-full h-12 lg:h-14 rounded-2xl pl-12 pr-11 bg-[var(--m-surface)] border border-[#c5a572]/30 text-base text-[var(--m-text)] placeholder:text-[var(--m-muted)] focus:outline-none focus:border-[#c5a572] focus:ring-4 focus:ring-[#c5a572]/15 transition-[border-color,box-shadow]" data-testid="mold-search" />
+              {f.search && <button type="button" onClick={() => setF((p) => ({ ...p, search: "" }))} aria-label="Borrar búsqueda" className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--m-surface-2)]" data-testid="btn-clear-search"><X className="w-4 h-4" /></button>}
             </div>
-          )}
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: "15px" }}>
-            {libraries.map((lib) => (
-              <div key={lib.id} style={s.folderCard} onClick={() => setSelectedLib(lib)}>
-                <button style={s.folderDeleteBtn} onClick={(e) => handleDeleteLibrary(e, lib)}><Trash2 className="w-4 h-4" /></button>
-                <div style={{ marginBottom: "12px", display: "flex", justifyContent: "center" }}><span className="nav-icon w-14 h-14 rounded-2xl flex items-center justify-center"><FolderOpen className="w-7 h-7" /></span></div>
-                <div style={{ fontWeight: "bold" }}>{lib.nombre}</div>
-              </div>
-            ))}
-            {libraries.length === 0 && !showNewLib && (
-              <p style={{ color: "var(--m-muted)", gridColumn: "1 / -1", textAlign: "center", marginTop: "20px" }}>No hay carpetas creadas. Crea la primera arriba.</p>
-            )}
           </div>
-        </>
-      )}
+        </div>
 
       {selectedLib && (
         <>
@@ -434,7 +385,7 @@ export default function Moldes() {
       )}
 
       {batchOpen && (
-        <div style={s.modalBg}>
+        <div style={s.modalBg} data-testid="scan-review">
           <div style={s.modal}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "15px" }}>
               <h2 style={{ color: "var(--m-gold)", margin: 0, fontSize: "20px" }}>Revisar Lista</h2>

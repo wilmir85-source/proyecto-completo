@@ -27,13 +27,13 @@ export const OrderHistory = ({ order, onChange, readOnly }) => {
         <Input placeholder="Agregar actualización (ej. pieza pulida, falta engaste)" value={texto} onChange={(e) => setTexto(e.target.value)} className="bg-zinc-900 border-zinc-800" data-testid="input-order-note" />
         <Button type="submit" size="icon" className="bg-cyan-600 hover:bg-cyan-500 text-black shrink-0" data-testid="btn-add-note"><Send className="w-4 h-4" /></Button>
       </form>}
-      <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
         {[...order.historial].reverse().map((h) => (
           <div key={h.id} className="flex items-start gap-2 text-xs">
             <Avatar name={h.usuario} className="shrink-0" />
-            <div className="min-w-0">
-              <span className="text-zinc-300">{h.accion}</span>
-              <div className="text-zinc-400">{h.usuario} · {fmtDate(h.fecha)}</div>
+            <div className="min-w-0 text-sm leading-snug" data-testid="history-entry">
+              <span className="text-zinc-400">📅 {fmtDate(h.fecha, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} - </span>
+              <span className="text-zinc-100 font-medium">{h.usuario}:</span> <span className="text-zinc-300">{h.accion}</span>
             </div>
           </div>
         ))}

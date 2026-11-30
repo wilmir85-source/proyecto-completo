@@ -93,7 +93,7 @@ export default function Layout() {
       </main>
 
       <BottomNav />
-      {!isJarvisPage && ["admin", "ventas"].includes(user?.role) && <FloatingActionButton />}
+      {!isJarvisPage && !location.pathname.startsWith("/moldes") && ["admin", "ventas"].includes(user?.role) && <FloatingActionButton />}
     </div>
   );
 }

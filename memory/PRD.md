@@ -15,7 +15,25 @@ admin, ventas (staff: see money), trabajador (no money).
 - 2026-06: OrderDetail fits phones (no horizontal overflow, wrapped buttons, opaque bg); mobile 'Ocultar vacías' toggle (localStorage pedidos_hide_empty) filters list/chips/dots; mobile card 64px photo thumbnail (+N, gem placeholder); OrderPhotos supports external url photos.
 - 2026-06: Order detail close button sticky (always visible on phone); New order form: 'Tomar foto' (camera, capture=environment) + 'Elegir de galería', removable previews, uploads after creation via shared uploadOrderPhotos (OrderPhotos.jsx) to /orders/{id}/photos; toast shows folio.
 - 2026-06: Brand mandala icon extracted from user logo (transparent): public/logo.svg (embedded PNG), logo.png, favicon/apple/icon-192/512 PNGs; manifest updated (theme #c5a572); BrandMark, Login, Register, Seguimiento use /logo.svg; PDF header uses backend/assets/mandala.png.
+- 2026-06 (Rutas de trabajo): tipo_trabajo (stl/molde/ceras/fundicion/serie/reparacion/grabado/importacion) → fixed route (core.WORK_ROUTES, mirrored in lib/stages.js WORK_TYPES). Stage forced Ventas, [RUTA: ...] note, paso field, automatic progress, resin tag (standard/castable), import substeps inside 'Importación de máquinas' column ('Lista en Taller'=Terminado). Endpoints POST /orders/{id}/avanzar|pausar|reanudar|regresar. PATCH rejects backward/outside-route moves (400), Entregado only from Terminado and staff only. New optional fields: correo_cliente, cantidad_piedras, medida_talla, grabado, metodo_pago_anticipo, import_status; anticipo→abono. UI: new NewOrderDialog with live route preview, WorkActions panel (Listo/Pausar/Reanudar/Regresar with suggested destination), RouteChain, ResinTag, specs section, legacy orders keep manual slider. PDF has route + specs.
+- 2026-06: Order event notifications (backend/order_events.py): push + bell inbox for creado/avance/pausa/reanudado/regreso/entregado/cancelado; recipients admin+ventas (+receiving dept/assigned for avance, dest dept for regreso), actor excluded, inbox trimmed to 50/user. Bell grouped by day with emoji + relative time. Time per stage: core.stage_times from history → tiempo_etapas/dias_en_etapa; StageTimes in detail, '⏱ N d' on cards, Dashboard 'Dónde se atoran' board.
+- 2026-06: Platform crons (.emergent/crons.yml): hourly pause reminders (>24h paused, once per 24h, admin+ventas) → /api/cron/pause-reminders; weekly report Mondays 8am America/Guatemala to admin only → /api/cron/weekly-report. Bearer WEBHOOK_CRON_SECRET, idempotent via db.cron_runs.
 ## Backlog
+- P1: Jarvis-created orders do not set tipo_trabajo (legacy flow).
 - P1: Notify requester when requisition status changes; delete requisition.
 - P2: Duplicate TERMINADO badges in detail.
 - P2: Exclude archived orders from active stats; dark-themed date picker.
+
+## 2026-11-30 — Moldes: catálogo de lujo
+- New: lib/molds.js, MoldeSidebar, MoldeCard, MoldeForm, MoldeDetail, NewMoldeDialog, ScanCollectionDialog, MoldPicker, OrderMoldCard; pages/Moldes.jsx rewritten (OCR scan/review/save flow kept; /molds/scan untouched).
+- Backend routes_molds.py: optional fields (nombre, descripcion, categoria, subcategoria, metal, talla, peso, tipo_piedra, cantidad_piedras, tags, estado, favorito, fotos, veces_usado, ultimo_uso); GET /molds, /molds/next-number (MJ-M-XXX), /molds/{id}, duplicate, improve-description (Groq), /molds/{id}/use (sets order.molde_id + counter). Duplicate numero check per collection. Deleting a collection now keeps its molds (libreria_id=null).
+- Orders: NewOrderDialog +MoldPicker (5 lines), OrderDetail +OrderMoldCard (2 lines). routes_orders.py untouched. Global order FAB hidden on /moldes.
+- Preview DB has sample libraries/molds tagged seed:"sample" plus TEST_ molds.
+- Pending: testing_agent run; verify OCR + Mejorar con IA in production (no AI keys in preview).
+
+## 2026-11-30 — Catálogo público para clientes
+- Backend routes_catalog.py: GET /api/public/catalog[?coleccion=] (no auth, only mostrar_en_catalogo + Activo, hides numero/tags/specs), POST /api/solicitudes-catalogo (public, honeypot, 3/hour/IP, push+bell to admin/ventas), GET/PATCH /api/solicitudes-catalogo (admin/ventas; Nueva/Atendida/Descartada). WhatsApp = env WHATSAPP_NUMBER or Mi negocio codigo_pais+telefono.
+- routes_molds.py: mostrar_en_catalogo field; only admin/ventas can change; non-Activo molds blocked/auto-unpublished.
+- Frontend: /catalogo (CatalogoPublico, forced dark, right-click/drag protection), components/catalog/{PublicMoldModal,QuoteForm}.jsx, /solicitudes page + nav item, toggle in MoldeForm, sidebar public counter + share links (general and per collection), "Público" badge on cards.
+- Preview: 4 sample molds published, Mi negocio phone set to 502 55512345, TEST_Cliente requests.
+- Pending: testing_agent run; confirmation email to client not implemented.

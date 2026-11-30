@@ -1,0 +1,38 @@
+{
+  "summary": "Tested the tipo_trabajo work-route feature end to end: backend with pytest (12/12 pass) plus edge probes, and the UI at 1920px with Playwright as admin and maria (trabajador). Every requested behaviour works. Covered: create for routes A to H (stage forced to Ventas, [RUTA:] note, resin, anticipo saved as an abono), invalid tipo returns 400, route D progress 0/20/40/60/80, PATCH backward or outside the route returns 400, worker PATCH to Entregado returns 403, pausar/reanudar/regresar with validation and [REPETIR] note, import route substeps ending at Terminado/Lista en Taller, legacy order flows, assigning a tipo to a legacy order, and PDF 200. In the UI: the 6 form groups, live route preview with blue and red resin tags, toast when no tipo is chosen, the specs section, the highlighted current step, the Listo/Pausar/Reanudar/Regresar flows, card text like '20% - Diseño 3D', the pause icon and banner on the card, stage selects limited to current and later steps, the role rules, Marcar como Entregado shown only at Terminado, and the history format '📅 ... - Usuario: acción'. I found 4 minor issues.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PATCH /api/orders/{id}", "issue": "Admin or ventas can PATCH stage from Ventas (or any step) straight to Entregado and skip Terminado. The forward-move check only applies `new_stage == 'Entregado' and not is_staff`. This conflicts with the spec ('delivery only at Terminado'). The card select stage-select-<id> and work-stage-select also list Entregado for staff at every stage, because stageOptions keeps it for staff."},
+      {"endpoint": "POST /api/orders/{id}/regresar", "issue": "Ventas is accepted as the destination when it is the only earlier step (Diseño 3D, Reparaciones, Grabado Láser, Comprada (USA)). The fallback `valid = [...] or list(range(cur))` causes this, while the spec says 'any earlier valid step except Ventas'. The UI hides the button in this case, so only direct API calls can do it."},
+      {"endpoint": "PATCH /api/orders/{id} import_status", "issue": "The legacy import-tracking select in OrderWork (legacyImport block) sends import_status. OrderUpdate has no such field, so the value is silently dropped: the API returns 200 but nothing is saved, and the success toast shows anyway."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "WorkActions return-dialog", "issue": "On route E at Casting, picking a reason that mentions molde ('Molde dañado') moves the '(sugerido)' label to Vulcanizado, but the selected destination stays Inyección. The user must click 'Usar sugerido' (return-use-suggested). Confirming right away sends the piece to Inyección, which is not what the spec suggests.", "selector": "[data-testid=return-destino]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "NewOrderDialog / OrderWork", "issues": ["Fecha de entrega uses the browser's native datetime-local picker instead of a shadcn calendar (existing behaviour)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter11_work_routes.py", "/app/test_reports/pytest/iter11.xml"],
+  "action_items": [
+    "Block PATCH to Entregado unless the order's current stage is Terminado (routed orders at least), and drop Entregado from stageOptions unless the stage is Terminado (affects the card select and work-stage-select)",
+    "In regresar, remove the `or list(range(cur))` fallback so Ventas is never a valid destination (return 400 instead)",
+    "In the return dialog, auto-update destino to the suggested value when the reason changes (for example molde leads to Vulcanizado), unless the user picked a destination by hand",
+    "Add import_status to OrderUpdate (and to WORKER_FIELDS if needed), or remove the legacy import tracking select"
+  ],
+  "critical_code_review_comments": [
+    "core.enrich_order overrides progreso for routed orders, and op_update_order also sets progreso=100 at Terminado/Entregado. This is harmless but redundant.",
+    "op_update_order: changing tipo_trabajo when the current stage is not in the new route (for example Ceras or Casting moved to the ceras route) resets the stage to Ventas silently. Only a 'Movió de X a Ventas' history entry records it. Consider warning in the confirm dialog.",
+    "The 'Ceras' column/stage is not used by any route, because route C uses Vulcanizado and Inyección. Confirm this is intended."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter11_work_routes.py"],
+  "success_rate": {"backend": "100% (12/12 pytest; 2 spec deviations found by edge probes)", "frontend": "~97% (all requested flows pass; 1 minor UX issue)"},
+  "seed_data_creation": "Created TEST_ orders (TEST_fundicion, TEST_molde, TEST_stl, TEST_serie, TEST_importacion, TEST_legacy, TEST_UI_Fundicion, TEST_UI_Serie, TEST_UI_Legacy, TEST_edge, TEST_edge2) and hard-deleted every one of them by id. TEST_Ruta D and TEST_Imp from the main agent were left untouched. The real legacy order 'Ana María Castellanos de León' was NOT modified: legacy UI and tipo assignment were tested on a TEST_ copy.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: REACT_APP_BACKEND_URL=<frontend/.env> pytest tests/test_iter11_work_routes.py -n 0. The test file creates orders and hard-deletes them by id via pymongo in module teardown, because DELETE /api/orders only archives. Browser login works through the UI (login-email, login-password, login-submit), and the order id can be fetched via fetch('/api/orders') with the jarvis_token. window.confirm is used for delivery and for tipo assignment, so accept dialogs. maria at Diseño 3D sees no Regresar button by design, since only Ventas comes before it."
+}

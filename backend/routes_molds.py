@@ -28,13 +28,27 @@ class LibreriaIn(BaseModel):
     nombre: str
 
 class MoldeIn(BaseModel):
-    libreria_id: str
-    numero: str
+    libreria_id: Optional[str] = None
+    numero: Optional[str] = ""
     tipo: Optional[str] = ""
     carrera: Optional[str] = ""
     medida: Optional[str] = ""
     notas: Optional[str] = ""
     foto_url: Optional[str] = ""
+    nombre: Optional[str] = None
+    descripcion: Optional[str] = None
+    categoria: Optional[str] = None
+    subcategoria: Optional[str] = None
+    metal: Optional[str] = None
+    talla: Optional[str] = None
+    peso: Optional[float] = None
+    tipo_piedra: Optional[str] = None
+    cantidad_piedras: Optional[int] = None
+    tags: Optional[List[str]] = None
+    estado: Optional[str] = None
+    favorito: Optional[bool] = None
+    mostrar_en_catalogo: Optional[bool] = None
+    fotos: Optional[List[str]] = None
 
 class MoldeUpdate(BaseModel):
     numero: Optional[str] = None
@@ -43,6 +57,28 @@ class MoldeUpdate(BaseModel):
     medida: Optional[str] = None
     notas: Optional[str] = None
     foto_url: Optional[str] = None
+    libreria_id: Optional[str] = None
+    nombre: Optional[str] = None
+    descripcion: Optional[str] = None
+    categoria: Optional[str] = None
+    subcategoria: Optional[str] = None
+    metal: Optional[str] = None
+    talla: Optional[str] = None
+    peso: Optional[float] = None
+    tipo_piedra: Optional[str] = None
+    cantidad_piedras: Optional[int] = None
+    tags: Optional[List[str]] = None
+    estado: Optional[str] = None
+    favorito: Optional[bool] = None
+    mostrar_en_catalogo: Optional[bool] = None
+    fotos: Optional[List[str]] = None
+
+class TextoIn(BaseModel):
+    texto: str
+    nombre: Optional[str] = ""
+
+class UsoIn(BaseModel):
+    order_id: str
 
 class MoldeExtraido(BaseModel):
     numero: str
@@ -233,15 +269,52 @@ async def get_libraries(user=Depends(current_user)):
 @router.delete("/libraries/{libreria_id}")
 async def delete_library(libreria_id: str, user=Depends(current_user)):
     await db.libraries.delete_one({"id": libreria_id})
-    await db.molds.delete_many({"libreria_id": libreria_id})
+    await db.molds.update_many({"libreria_id": libreria_id}, {"$set": {"libreria_id": None}})
     return {"ok": True}
+
+AUTO_PREFIX = "MJ-M-"
+
+async def next_auto_number():
+    nums = await db.molds.find({"numero": {"$regex": f"^{AUTO_PREFIX}\\d+$"}}, {"_id": 0, "numero": 1}).to_list(100000)
+    top = max([int(m["numero"][len(AUTO_PREFIX):]) for m in nums], default=0)
+    return f"{AUTO_PREFIX}{top + 1:03d}"
+
+def check_catalog(data: dict, user, estado_actual=None):
+    if "mostrar_en_catalogo" in data and user.get("role") not in ("admin", "ventas"):
+        data.pop("mostrar_en_catalogo")
+    estado = data.get("estado") or estado_actual or "Activo"
+    if estado != "Activo":
+        if data.get("mostrar_en_catalogo"):
+            raise HTTPException(400, "Solo los moldes activos pueden mostrarse en el catálogo público")
+        data["mostrar_en_catalogo"] = False
+
+async def ensure_unique(numero: str, libreria_id, exclude_id: str = None):
+    q = {"numero": numero, "libreria_id": libreria_id}
+    if exclude_id:
+        q["id"] = {"$ne": exclude_id}
+    if await db.molds.find_one(q, {"_id": 1}):
+        raise HTTPException(409, f"Ya existe un molde con el número {numero} en esta colección")
+
+@router.get("/molds/next-number")
+async def get_next_number(user=Depends(current_user)):
+    return {"numero": await next_auto_number()}
+
+@router.get("/molds")
+async def get_all_molds(user=Depends(current_user)):
+    return await db.molds.find({}, {"_id": 0}).sort("created_at", -1).to_list(10000)
 
 @router.post("/molds")
 async def save_mold(payload: MoldeIn, user=Depends(current_user)):
     molde = payload.model_dump()
+    molde["numero"] = (molde.get("numero") or "").strip() or await next_auto_number()
+    await ensure_unique(molde["numero"], molde.get("libreria_id"))
     molde["id"] = new_id()
     molde["creado_por"] = user["name"]
     molde["created_at"] = now_iso()
+    molde["veces_usado"] = 0
+    molde["estado"] = molde.get("estado") or "Activo"
+    check_catalog(molde, user)
+    molde["mostrar_en_catalogo"] = bool(molde.get("mostrar_en_catalogo"))
     await db.molds.insert_one(molde)
     molde.pop("_id", None)
     return molde
@@ -250,12 +323,76 @@ async def save_mold(payload: MoldeIn, user=Depends(current_user)):
 async def get_molds_by_library(libreria_id: str, user=Depends(current_user)):
     return await db.molds.find({"libreria_id": libreria_id}, {"_id": 0}).sort("numero", 1).to_list(1000)
 
+@router.post("/molds/improve-description")
+async def improve_description(payload: TextoIn, user=Depends(current_user)):
+    if not payload.texto.strip():
+        raise HTTPException(400, "Escribe primero una descripción")
+    if not client_groq:
+        raise HTTPException(503, "La IA de texto no está configurada")
+    prompt = (
+        "Eres redactor de un taller de joyería de lujo. Mejora esta descripción técnica de un molde de joyería"
+        f" llamado '{payload.nombre or ''}'. Hazla clara, elegante y breve (máximo 3 frases), en español,"
+        " sin inventar medidas ni materiales. Devuelve SOLO el texto mejorado.\n\n" + payload.texto
+    )
+    for modelo in ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]:
+        try:
+            r = await asyncio.to_thread(client_groq.chat.completions.create, model=modelo,
+                                        messages=[{"role": "user", "content": prompt}], temperature=0.4)
+            return {"texto": r.choices[0].message.content.strip().strip('"')}
+        except Exception as e:
+            logger.warning(f"Falló Groq ({modelo}) al mejorar descripción: {e}")
+    raise HTTPException(502, "La IA no respondió, intenta de nuevo")
+
+@router.get("/molds/{molde_id}")
+async def get_mold(molde_id: str, user=Depends(current_user)):
+    m = await db.molds.find_one({"id": molde_id}, {"_id": 0})
+    if not m:
+        raise HTTPException(404, "Molde no encontrado")
+    return m
+
 @router.put("/molds/{molde_id}")
 async def update_mold(molde_id: str, payload: MoldeUpdate, user=Depends(current_user)):
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if "libreria_id" in payload.model_fields_set and payload.libreria_id in (None, ""):
+        updates["libreria_id"] = None
+    if "numero" in updates:
+        updates["numero"] = updates["numero"].strip()
+        if not updates["numero"]:
+            raise HTTPException(400, "El número es obligatorio")
+        actual = await db.molds.find_one({"id": molde_id}, {"_id": 0, "libreria_id": 1}) or {}
+        await ensure_unique(updates["numero"], updates.get("libreria_id", actual.get("libreria_id")), molde_id)
+    if "estado" in updates or "mostrar_en_catalogo" in updates:
+        actual = await db.molds.find_one({"id": molde_id}, {"_id": 0, "estado": 1}) or {}
+        check_catalog(updates, user, actual.get("estado"))
     if updates:
         await db.molds.update_one({"id": molde_id}, {"$set": updates})
     return await db.molds.find_one({"id": molde_id}, {"_id": 0})
+
+@router.post("/molds/{molde_id}/duplicate")
+async def duplicate_mold(molde_id: str, user=Depends(current_user)):
+    m = await db.molds.find_one({"id": molde_id}, {"_id": 0})
+    if not m:
+        raise HTTPException(404, "Molde no encontrado")
+    m.update({"id": new_id(), "numero": await next_auto_number(), "creado_por": user["name"], "created_at": now_iso(),
+              "veces_usado": 0, "ultimo_uso": None, "favorito": False, "mostrar_en_catalogo": False})
+    if m.get("nombre"):
+        m["nombre"] = f"{m['nombre']} (copia)"
+    await db.molds.insert_one(m)
+    m.pop("_id", None)
+    return m
+
+@router.post("/molds/{molde_id}/use")
+async def use_mold(molde_id: str, payload: UsoIn, user=Depends(current_user)):
+    if not await db.molds.find_one({"id": molde_id}, {"_id": 1}):
+        raise HTTPException(404, "Molde no encontrado")
+    order = await db.orders.find_one({"id": payload.order_id}, {"_id": 0, "id": 1, "molde_id": 1})
+    if not order:
+        raise HTTPException(404, "Pedido no encontrado")
+    if order.get("molde_id") == molde_id:
+        return {"ok": True, "counted": False}
+    await db.orders.update_one({"id": payload.order_id}, {"$set": {"molde_id": molde_id}})
+    await db.molds.update_one({"id": molde_id}, {"$inc": {"veces_usado": 1}, "$set": {"ultimo_uso": now_iso()}})
+    return {"ok": True, "counted": True}
 
 @router.delete("/molds/{molde_id}")
 async def delete_mold(molde_id: str, user=Depends(current_user)):

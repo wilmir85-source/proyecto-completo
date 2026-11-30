@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { STAGES, STAGE_STYLES } from "@/lib/stages";
 import { AttentionList } from "@/components/AttentionList";
 import { DashboardCharts } from "@/components/DashboardCharts";
+import { StuckBoard } from "@/components/StageTimes";
 
 const stageColors = Object.fromEntries(STAGES.map((s) => [s, STAGE_STYLES[s].chip]));
 const eyebrow = "text-xs uppercase tracking-[0.2em] text-stone-500 dark:text-zinc-400 mb-1";
@@ -59,6 +60,7 @@ export default function Dashboard() {
       </div>
 
       <AttentionList orders={allOrders} />
+      <StuckBoard orders={allOrders} />
       <DashboardCharts />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 md:gap-6">

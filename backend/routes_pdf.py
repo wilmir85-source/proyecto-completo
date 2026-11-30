@@ -110,6 +110,20 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
                        ("Joyero asignado", o.get("asignado_nombre")), ("Progreso", f"{o.get('progreso', 0)}%"),
                        ("Notas", o.get("notas"))], [4 * cm, width - 4 * cm])]
 
+    info = enrich_order(dict(o))
+    if info.get("ruta"):
+        resina = {"castable": "RESINA CASTABLE (para fundición)", "standard": "RESINA STANDARD (para molde/cera)"}.get(info.get("resina"))
+        story += [Paragraph("Ruta de producción", H2),
+                  kv_table([("Tipo de trabajo", info.get("tipo_trabajo_label")), ("Ruta", " → ".join(info["ruta"])),
+                            ("Paso actual", info.get("paso_actual")), ("Resina en Diseño 3D", resina)], [4 * cm, width - 4 * cm])]
+    specs = [("Correo del cliente", o.get("correo_cliente")), ("Cantidad de piedras", o.get("cantidad_piedras")),
+             ("Medida / talla", o.get("medida_talla")), ("Grabado", o.get("grabado"))]
+    if is_staff:
+        specs.append(("Método de pago del anticipo", o.get("metodo_pago_anticipo")))
+    specs = [(k, v) for k, v in specs if v not in (None, "")]
+    if specs:
+        story += [Paragraph("Especificaciones técnicas", H2), kv_table(specs, [4 * cm, width - 4 * cm])]
+
     # --- SECCIÓN FINANCIERA (Solo para Admin y Ventas) ---
     if is_staff:
         total = float(o.get("precio") or 0)

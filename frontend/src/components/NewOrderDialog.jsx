@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Plus, Image as ImageIcon, Camera, X, Route } from "lucide-react";
 import { uploadOrderPhotos } from "@/components/OrderPhotos";
+import { RouteChain } from "@/components/RouteChain";
+import { ResinTag } from "@/components/ResinTag";
 import { toast } from "sonner";
 import { STAGES, ORDER_TYPES, toISO, apiError } from "@/lib/stages";
 import { buildRoute, upsertRouteNota } from "@/components/OrderWork";
@@ -28,6 +31,7 @@ const EMPTY = {
 };
 
 const inp = "bg-zinc-900 border-zinc-800";
+const selCls = "w-full h-12 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-base text-zinc-200";
 const photoBtn = "flex items-center justify-center gap-2 min-h-[52px] text-sm font-medium text-zinc-300 border border-dashed border-white/15 rounded-xl px-3 cursor-pointer hover:border-[#c5a572]/50 hover:text-amber-400 active:scale-[0.98] transition-all";
 
 const CASTABLE_TYPES = ["Ceras", "Inyección", "Vulcanizado", "Diseño 3D", "Diseño", "Molde", "Fabricación"];
@@ -37,8 +41,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
   useEffect(() => { if (openSignal) setOpen(true); }, [openSignal]);
   const [form, setForm] = useState(EMPTY);
   const [photos, setPhotos] = useState([]);
-  const previews = useMemo(() => photos.map((f) => URL.createObjectURL(f)), [photos]);
-  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
+  const [moldeId, setMoldeId] = useState("");
   const [saving, setSaving] = useState(false);
   const [clients, setClients] = useState([]);
   useEffect(() => { if (open) api.get("/clients").then((r) => setClients(r.data)).catch(() => {}); }, [open]);
@@ -54,7 +57,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
   const pickClient = (e) => {
     const name = e.target.value;
     const c = clients.find((x) => x.nombre.toLowerCase() === name.toLowerCase());
-    setForm((f) => ({ ...f, cliente: name, telefono_cliente: c?.telefono || f.telefono_cliente }));
+    setForm((f) => ({ ...f, cliente: name, telefono_cliente: c?.telefono || f.telefono_cliente, correo_cliente: c?.email || f.correo_cliente }));
   };
 
   const rutaPreview = useMemo(() => {
@@ -63,8 +66,9 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
 
   const create = async () => {
     if (!form.cliente || !form.descripcion) return toast.error("Completa cliente y descripción");
-    const anticipo = parseFloat(form.anticipo) || 0;
-    const precio = parseFloat(form.precio) || 0;
+    if (!form.tipo_trabajo) return toast.error("Elige el tipo de trabajo");
+    const anticipo = num(form.anticipo) || 0;
+    const precio = num(form.precio) || 0;
     if (anticipo > 0 && precio <= 0) return toast.error("Pon el precio total para registrar un anticipo");
     if (anticipo > precio) return toast.error("El anticipo no puede ser mayor al precio");
     

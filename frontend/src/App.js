@@ -36,6 +36,8 @@ import MiJoyeria from "@/pages/MiJoyeria";
 import Seguimiento from "@/pages/Seguimiento";
 import Historial from "@/pages/Historial";
 import Moldes from "@/pages/Moldes";
+import CatalogoPublico from "@/pages/CatalogoPublico";
+import Solicitudes from "@/pages/Solicitudes";
 import Requisiciones from "@/pages/Requisiciones";
 import { Loader2 } from "lucide-react";
 
@@ -87,6 +89,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
           <Route path="/seguimiento/:token" element={<Seguimiento />} />
+          <Route path="/catalogo" element={<CatalogoPublico />} />
           <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
           
           <Route element={<Protected><Layout /></Protected>}>
@@ -106,6 +109,7 @@ export default function App() {
             <Route path="/requisiciones" element={<Requisiciones />} />
             <Route path="/requisiciones/:id" element={<Requisiciones />} />
             <Route path="/moldes" element={<MoldesGate><Moldes /></MoldesGate>} />
+            <Route path="/solicitudes" element={<RoleGate roles={ADMIN_VENTAS}><Solicitudes /></RoleGate>} />
           </Route>
           
           <Route path="*" element={<Navigate to="/" replace />} />
