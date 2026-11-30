@@ -71,3 +71,48 @@ export const apiError = (e, fallback = "Ocurrió un error") => {
   if (Array.isArray(d)) return d.map((x) => x?.msg || JSON.stringify(x)).join(" ");
   return String(d);
 };
+// ---- Rutas fijas por tipo de trabajo (espejo de backend/core.py WORK_ROUTES) ----
+export const WORK_TYPES = [
+  { code: "stl", label: "Solo archivo 3D (STL)", steps: ["Ventas", "Diseño 3D", "Terminado", "Entregado"] },
+  { code: "molde", label: "Molde de hule", steps: ["Ventas", "Diseño 3D", "Vulcanizado", "Terminado", "Entregado"] },
+  { code: "ceras", label: "Ceras (producción)", steps: ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Terminado", "Entregado"] },
+  { code: "fundicion", label: "Joya por fundición directa (pieza única)", steps: ["Ventas", "Diseño 3D", "Casting", "Fabricación", "Terminado", "Entregado"] },
+  { code: "serie", label: "Joya en serie (producción con molde)", steps: ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Casting", "Fabricación", "Terminado", "Entregado"] },
+  { code: "reparacion", label: "Reparación", steps: ["Ventas", "Reparaciones", "Terminado", "Entregado"] },
+  { code: "grabado", label: "Grabado láser", steps: ["Ventas", "Grabado Láser", "Terminado", "Entregado"] },
+  { code: "importacion", label: "Importación de máquinas", steps: ["Ventas", "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregado"] },
+];
+const IMPORT_STEPS = ["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)"];
+export const stepStage = (s) => (IMPORT_STEPS.includes(s) ? "Importación de máquinas" : s === "Lista en Taller" ? "Terminado" : s);
+export const buildRoute = (code) => WORK_TYPES.find((w) => w.code === code)?.steps || null;
+export const getOrderRoute = (order) => order?.ruta || buildRoute(order?.tipo_trabajo);
+export const resinOf = (code) => (code === "fundicion" ? "castable" : ["molde", "ceras", "serie"].includes(code) ? "standard" : null);
+
+export const PAUSE_REASONS = ["Falta material", "Error en impresión 3D", "Falló fundición", "Falta piedra", "Esperando cliente", "Otro"];
+export const RETURN_REASONS = ["Pieza arruinada", "Falló fundición", "Cera dañada", "Molde dañado", "Error de diseño", "Se rompió al limar"];
+export const METALS = ["Oro 18k", "Oro 14k", "Oro 10k", "Plata 925", "Plata 950", "Bronce", "Cobre", "Otro"];
+export const PAY_METHODS = ["Efectivo", "Transferencia", "Tarjeta", "Otro"];
+
+// Etapas anteriores válidas para "Regresar" (sin Ventas) y la sugerida según dónde falló
+export const returnOptions = (route, idx) => route.slice(0, idx).filter((s) => s !== "Ventas");
+export const suggestReturn = (route, idx, motivo = "") => {
+  const cur = route[idx];
+  const has = (s) => route.slice(0, idx).includes(s);
+  const opts = returnOptions(route, idx);
+  if (cur === "Casting") {
+    if (!has("Inyección")) return "Diseño 3D";
+    return /molde/i.test(motivo) ? "Vulcanizado" : "Inyección";
+  }
+  if (cur === "Inyección") return "Vulcanizado";
+  if (cur === "Vulcanizado") return "Diseño 3D";
+  if (cur === "Fabricación" && has("Casting")) return "Casting";
+  return opts[opts.length - 1] || null;
+};
+
+// Opciones del selector de etapa: con ruta, solo la actual y las siguientes
+export const stageOptions = (order, staff) => {
+  const opts = order?.ruta_etapas
+    ? [...new Set(order.ruta_etapas.slice(order.paso ?? 0))]
+    : STAGES;
+  return staff ? opts : opts.filter((s) => s !== "Entregado" || s === order?.stage);
+};

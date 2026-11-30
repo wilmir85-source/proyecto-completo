@@ -5,6 +5,9 @@ import { money, fmtDate } from "@/lib/stages";
 import { useAuth } from "@/context/AuthContext";
 import { OrderPhotos } from "@/components/OrderPhotos";
 import { OrderWork } from "@/components/OrderWork";
+import { WorkActions } from "@/components/WorkActions";
+import { RouteChain } from "@/components/RouteChain";
+import { ResinTag } from "@/components/ResinTag";
 import { OrderPayments } from "@/components/OrderPayments";
 import { OrderHistory } from "@/components/OrderHistory";
 import { PdfButton } from "@/components/PdfButton";
@@ -16,6 +19,44 @@ import { Trash2, CheckCircle2, X } from "lucide-react";
 
 // Separador elegante (hilo de oro)
 const Section = ({ children }) => <div className="border-t border-[#c5a572]/20 pt-4 mt-2">{children}</div>;
+
+const SPEC_FIELDS = [["metal", "Metal"], ["peso_metal", "Peso (g)"], ["piedra", "Tipo de piedra"], ["cantidad_piedras", "Cantidad de piedras"],
+  ["medida_talla", "Medida / talla"], ["grabado", "Grabado"], ["correo_cliente", "Correo del cliente"]];
+
+const Specs = ({ order, staff }) => {
+  const rows = SPEC_FIELDS.filter(([k]) => order[k] !== undefined && order[k] !== null && order[k] !== "");
+  if (staff && order.metodo_pago_anticipo) rows.push(["metodo_pago_anticipo", "Pago del anticipo"]);
+  if (!rows.length) return null;
+  return (
+    <div data-testid="detail-specs">
+      <div className="text-xs uppercase tracking-widest text-zinc-400 mb-2">Especificaciones técnicas</div>
+      <dl className="grid grid-cols-2 gap-2">
+        {rows.map(([k, l]) => (
+          <div key={k} className="bg-white/5 border border-white/5 rounded-lg p-2.5 min-w-0">
+            <dt className="text-xs text-zinc-400">{l}</dt><dd className="text-sm text-zinc-100 break-words">{String(order[k])}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+};
+
+const RouteBlock = ({ order }) => order.ruta ? (
+  <div className="space-y-3 bg-black/20 border border-white/5 rounded-xl p-3" data-testid="detail-route">
+    <div className="text-xs uppercase tracking-widest text-zinc-400">{order.tipo_trabajo_label}</div>
+    <RouteChain steps={order.ruta} current={order.paso} testid="detail-route-chain" />
+    {order.resina && order.ruta.includes("Diseño 3D") && (
+      <div className={order.stage === "Diseño 3D" ? "" : "opacity-70"}>
+        <div className="text-xs text-zinc-400 mb-1">Resina para Diseño 3D:</div>
+        <ResinTag resina={order.resina} />
+      </div>
+    )}
+  </div>
+) : (
+  <div className="text-xs text-zinc-400 bg-white/5 border border-white/5 rounded-lg p-3" data-testid="detail-legacy-route">
+    Pedido creado antes del sistema de rutas. Progreso manual. Tipo de trabajo: <b>Sin tipo definido</b>.
+  </div>
+);
 
 export const OrderDetail = ({ order: current, users = [], onClose, onChange }) => {
   const { user } = useAuth();
@@ -53,7 +94,9 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                 <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
               </div>
               
+              <RouteBlock order={order} />
               <p className="text-sm text-zinc-300 bg-white/5 p-3 rounded-lg border border-white/5 break-words">{order.descripcion}</p>
+              <Specs order={order} staff={staff} />
               
               <div className="text-xs text-zinc-400 flex flex-wrap gap-x-6 gap-y-2 bg-black/20 p-3 rounded-lg">
                 {order.telefono_cliente && <span>Teléfono: <span className="text-zinc-200">{order.telefono_cliente}</span></span>}
@@ -71,8 +114,8 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
               <div className="flex flex-col gap-3 mt-4 pt-4 border-t border-[#c5a572]/20">
                 
                 {/* BOTÓN DE ENTREGADO */}
-                {canEdit && (
-                  <button 
+                {staff && order.stage === "Terminado" && (
+                  <button data-testid="btn-mark-delivered"
                     onClick={async () => {
                       if (window.confirm("¿Confirmas que el cliente ya recibió el pedido y se cerró la cuenta?")) {
                         try {
@@ -87,7 +130,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                     }}
                     className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-900/40 transform hover:scale-[1.01]"
                   >
-                    <CheckCircle2 className="w-5 h-5" /> Marcar como Entregado
+                    <CheckCircle2 className="w-5 h-5" /> ✅ Marcar como Entregado
                   </button>
                 )}
 
@@ -108,12 +151,13 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                     }}
                     className="w-full bg-zinc-900/50 border border-red-900/50 hover:bg-red-950/40 text-red-400 font-medium py-3 rounded-xl flex items-center justify-center gap-2 transition-colors"
                   >
-                    <Trash2 className="w-5 h-5" /> Eliminar / Cancelar Pedido
+                    <Trash2 className="w-5 h-5" /> 🗑️ Eliminar / Cancelar
                   </button>
                 )}
               </div>
 
               {/* El componente OrderWork contiene los inputs (Departamento, Progreso, etc.) */}
+              {canEdit && order.stage !== "Entregado" && <Section><WorkActions key={`${order.id}-${order.stage}-${order.paso}-${!!order.pausa}`} order={order} onChange={onChange} /></Section>}
               <Section>{canEdit
                 ? <OrderWork key={`${order.id}-${order.progreso}`} order={order} staff={staff} users={users} onChange={onChange} />
                 : <div className="text-xs text-zinc-400 bg-zinc-900/60 border border-white/5 rounded-lg p-3" data-testid="detail-readonly-hint">Solo lectura: este trabajo está en {order.stage}{order.asignado_nombre ? ` con ${order.asignado_nombre}` : ""}. Puedes actualizarlo cuando llegue a tu departamento o te lo asignen.</div>}</Section>

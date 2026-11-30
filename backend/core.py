@@ -1,3 +1,4 @@
+from typing import Optional
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -134,6 +135,53 @@ def check_tipo(tipo):
         raise HTTPException(400, f"Tipo inválido. Opciones: {', '.join(ORDER_TYPES)}")
 
 
+WORK_ROUTES = {
+    "stl": ("Solo archivo 3D (STL)", ["Ventas", "Diseño 3D", "Terminado", "Entregado"]),
+    "molde": ("Molde de hule", ["Ventas", "Diseño 3D", "Vulcanizado", "Terminado", "Entregado"]),
+    "ceras": ("Ceras (producción)", ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Terminado", "Entregado"]),
+    "fundicion": ("Joya por fundición directa (pieza única)", ["Ventas", "Diseño 3D", "Casting", "Fabricación", "Terminado", "Entregado"]),
+    "serie": ("Joya en serie (producción con molde)", ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Casting", "Fabricación", "Terminado", "Entregado"]),
+    "reparacion": ("Reparación", ["Ventas", "Reparaciones", "Terminado", "Entregado"]),
+    "grabado": ("Grabado láser", ["Ventas", "Grabado Láser", "Terminado", "Entregado"]),
+    "importacion": ("Importación de máquinas", ["Ventas", "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregado"]),
+}
+IMPORT_STEPS = {"Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)"}
+ROUTE_TAG_RX = re.compile(r"\[RUTA:[^\]]*\]\n?")
+
+
+def step_stage(step: str) -> str:
+    if step in IMPORT_STEPS:
+        return "Importación de máquinas"
+    return "Terminado" if step == "Lista en Taller" else step
+
+
+def route_steps(o: dict):
+    r = WORK_ROUTES.get(o.get("tipo_trabajo") or "")
+    return r[1] if r else None
+
+
+def current_step(o: dict, steps: list) -> int:
+    p = o.get("paso")
+    if isinstance(p, int) and 0 <= p < len(steps) and step_stage(steps[p]) == o.get("stage"):
+        return p
+    return next((i for i, s in enumerate(steps) if step_stage(s) == o.get("stage")), 0)
+
+
+def resin_of(code) -> Optional[str]:
+    if code == "fundicion":
+        return "castable"
+    return "standard" if code in ("molde", "ceras", "serie") else None
+
+
+def with_route_tag(notas: str, steps: list) -> str:
+    return f"[RUTA: {' > '.join(steps)}]\n" + ROUTE_TAG_RX.sub("", notas or "").lstrip()
+
+
+def check_work_type(code):
+    if code is not None and code not in WORK_ROUTES:
+        raise HTTPException(400, f"Tipo de trabajo inválido. Opciones: {', '.join(WORK_ROUTES)}")
+
+
 def due_status(order) -> str:
     # 2. TANTO "Terminado" COMO "Entregado" YA NO CUENTAN COMO ATRASADOS
     if order.get("stage") in ["Terminado", "Entregado"]:
@@ -161,6 +209,16 @@ def enrich_order(o: dict) -> dict:
     o.setdefault("abonos", [])
     o.setdefault("historial", [])
     o.setdefault("progreso", 0)
+    o.setdefault("pausa", None)
+    steps = route_steps(o)
+    if steps:
+        i = current_step(o, steps)
+        o.update({"paso": i, "ruta": steps, "ruta_etapas": [step_stage(s) for s in steps], "paso_actual": steps[i],
+                  "siguiente_paso": steps[i + 1] if i + 1 < len(steps) else None,
+                  "progreso": round(i / (len(steps) - 1) * 100), "resina": resin_of(o["tipo_trabajo"]),
+                  "tipo_trabajo_label": WORK_ROUTES[o["tipo_trabajo"]][0]})
+    else:
+        o["ruta"] = None
     return o
 
 
