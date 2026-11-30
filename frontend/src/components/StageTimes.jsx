@@ -35,7 +35,7 @@ export const StuckBoard = ({ orders }) => {
   if (!active.length) return null;
   const byStage = Object.entries(active.reduce((m, o) => ({ ...m, [o.stage]: [...(m[o.stage] || []), o.dias_en_etapa] }), {}))
     .map(([etapa, ds]) => ({ etapa, prom: avg(ds), n: ds.length })).sort((a, b) => b.prom - a.prom);
-  const top = [...active].sort((a, b) => b.dias_en_etapa - a.dias_en_etapa).slice(0, 5);
+  const top = active.filter((o) => o.dias_en_etapa >= 0.5).sort((a, b) => b.dias_en_etapa - a.dias_en_etapa).slice(0, 5);
   const max = Math.max(...byStage.map((s) => s.prom), 0.1);
   return (
     <section className="card-glass p-5 md:p-7" data-testid="stuck-board">

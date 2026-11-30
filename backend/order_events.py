@@ -40,5 +40,10 @@ async def _deliver(order, tipo, mensaje, actor_id, dept, assigned):
         logger.error(f"Error notificando evento {tipo}: {e}")
 
 
+_TASKS = set()
+
+
 def notify_order(order: dict, tipo: str, mensaje: str, actor_id: str, dept: str = None, assigned: str = None):
-    asyncio.create_task(_deliver(order, tipo, mensaje, actor_id, dept, assigned))
+    task = asyncio.create_task(_deliver(order, tipo, mensaje, actor_id, dept, assigned))
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)

@@ -38,7 +38,7 @@ const InboxItem = ({ n, onOpen }) => (
     </span>
     <span className="flex-1 min-w-0">
       <span className={`block text-sm leading-snug ${n.leida ? "text-zinc-300" : "text-white font-semibold"}`}>{n.titulo}</span>
-      <span className="block text-sm text-zinc-400 mt-0.5 line-clamp-2">{n.mensaje}</span>
+      <span className="block text-sm text-zinc-400 mt-0.5 line-clamp-2">{ICONS[n.tipo] && n.mensaje.startsWith(ICONS[n.tipo]) ? n.mensaje.slice(ICONS[n.tipo].length).trim() : n.mensaje}</span>
       <span className="block text-xs text-zinc-400 mt-1">{timeAgo(n.created_at)}</span>
     </span>
     {!n.leida && <span className="mt-2 w-2.5 h-2.5 rounded-full bg-[#c5a572] shrink-0" aria-label="Sin leer" />}

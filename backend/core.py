@@ -182,7 +182,8 @@ def check_work_type(code):
         raise HTTPException(400, f"Tipo de trabajo inválido. Opciones: {', '.join(WORK_ROUTES)}")
 
 
-MOVE_RX = re.compile(r"^(?:Movió de|🔄 Regresó de) (.+?) a (.+?)(?::.*)?$")
+_NAMES = "|".join(re.escape(n) for n in sorted(set(STAGES) | IMPORT_STEPS | {"Lista en Taller"}, key=len, reverse=True))
+MOVE_RX = re.compile(rf"^(?:Movió de|🔄 Regresó de) ({_NAMES}) a ({_NAMES})(?::.*)?$")
 
 
 def stage_times(o: dict) -> list:
