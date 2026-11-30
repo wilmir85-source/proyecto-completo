@@ -49,7 +49,7 @@ export default function Seguimiento() {
     <div className="min-h-screen px-5 py-10 flex justify-center" data-testid="tracking-page">
       <div className="w-full max-w-md space-y-6">
         <header className="text-center space-y-3">
-          <img src={`${API}/public/logo?v=${n.logo_v}`} alt={n.nombre} className="w-20 h-20 rounded-2xl mx-auto object-cover border border-[#c5a572]/30" />
+          <img src="/logo.svg" alt="" className="w-20 h-20 mx-auto object-contain drop-shadow-[0_4px_14px_rgba(197,165,114,0.45)]" data-testid="tracking-logo" />
           <div className="font-display text-2xl">{n.nombre}</div>
           <div className="text-xs uppercase tracking-[0.3em] text-zinc-400">Seguimiento de tu pedido</div>
         </header>

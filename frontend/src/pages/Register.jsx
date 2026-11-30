@@ -4,7 +4,6 @@ import { useNavigate, Link } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
-import { BrandMark } from "@/components/BrandMark";
 import { toast } from "sonner";
 import { DEPARTMENTS, apiError } from "@/lib/stages";
 import { SimpleSelect } from "@/components/Selects";
@@ -35,7 +34,11 @@ export default function Register() {
       <div className="absolute top-20 left-20 w-96 h-96 bg-amber-600/10 rounded-full blur-3xl" />
       <div className="absolute bottom-20 right-20 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl" />
       <div className="relative w-full max-w-md">
-        <div className="mb-10"><BrandMark size="lg" /></div>
+        <div className="mb-10 flex flex-col items-center text-center" data-testid="auth-logo">
+          <img src="/logo.svg" alt="Mundo de Joyas" className="w-24 h-24 object-contain drop-shadow-[0_6px_18px_rgba(197,165,114,0.45)]" />
+          <div className="font-display text-3xl text-gold-gradient mt-3">Mundo de Joyas</div>
+          <div className="text-xs uppercase tracking-[0.3em] text-zinc-400 mt-1">Joyería · Jarvis IA</div>
+        </div>
         <div className="card-glass rounded-2xl p-8 relative grain">
           <h1 className="font-display text-3xl font-light mb-2">Crear cuenta</h1>
           <p className="text-sm text-zinc-400 mb-8">Únete al taller. Tu rol se asigna según tu departamento (el admin puede cambiarlo).</p>
