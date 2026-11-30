@@ -8,6 +8,7 @@ import { OrderWork } from "@/components/OrderWork";
 import { WorkActions } from "@/components/WorkActions";
 import { RouteChain } from "@/components/RouteChain";
 import { ResinTag } from "@/components/ResinTag";
+import { StageTimes } from "@/components/StageTimes";
 import { OrderPayments } from "@/components/OrderPayments";
 import { OrderHistory } from "@/components/OrderHistory";
 import { PdfButton } from "@/components/PdfButton";
@@ -162,6 +163,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                 ? <OrderWork key={`${order.id}-${order.progreso}`} order={order} staff={staff} users={users} onChange={onChange} />
                 : <div className="text-xs text-zinc-400 bg-zinc-900/60 border border-white/5 rounded-lg p-3" data-testid="detail-readonly-hint">Solo lectura: este trabajo está en {order.stage}{order.asignado_nombre ? ` con ${order.asignado_nombre}` : ""}. Puedes actualizarlo cuando llegue a tu departamento o te lo asignen.</div>}</Section>
               <MoneyGate><Section><OrderPayments order={order} onChange={onChange} /></Section></MoneyGate>
+              <Section><StageTimes order={order} /></Section>
               <Section><OrderHistory order={order} onChange={onChange} readOnly={!canEdit} /></Section>
               <Section><OrderPhotos order={order} onChange={onChange} readOnly={!canEdit} /></Section>
             </div>

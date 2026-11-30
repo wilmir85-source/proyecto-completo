@@ -182,6 +182,35 @@ def check_work_type(code):
         raise HTTPException(400, f"Tipo de trabajo inválido. Opciones: {', '.join(WORK_ROUTES)}")
 
 
+MOVE_RX = re.compile(r"^(?:Movió de|🔄 Regresó de) (.+?) a (.+?)(?::.*)?$")
+
+
+def stage_times(o: dict) -> list:
+    created = parse_dt(o.get("created_at"))
+    if not created:
+        return []
+    moves = []
+    for h in sorted(o.get("historial") or [], key=lambda x: x.get("fecha") or ""):
+        m = MOVE_RX.match(h.get("accion") or "")
+        t = parse_dt(h.get("fecha"))
+        if m and t:
+            moves.append((t, step_stage(m.group(1)), step_stage(m.group(2))))
+    stage = moves[0][1] if moves else o.get("stage")
+    start, totals, order_seen = created, {}, []
+    for t, _, to in moves:
+        if to == stage:
+            continue
+        totals[stage] = totals.get(stage, 0) + max((t - start).total_seconds(), 0)
+        order_seen.append(stage)
+        stage, start = to, t
+    now = datetime.now(timezone.utc)
+    if stage != "Entregado":
+        totals[stage] = totals.get(stage, 0) + max((now - start).total_seconds(), 0)
+    order_seen.append(stage)
+    seen = list(dict.fromkeys(order_seen))
+    return [{"etapa": s, "dias": round(totals.get(s, 0) / 86400, 1), "actual": s == o.get("stage") and s != "Entregado"} for s in seen if s in totals]
+
+
 def due_status(order) -> str:
     # 2. TANTO "Terminado" COMO "Entregado" YA NO CUENTAN COMO ATRASADOS
     if order.get("stage") in ["Terminado", "Entregado"]:
@@ -210,6 +239,9 @@ def enrich_order(o: dict) -> dict:
     o.setdefault("historial", [])
     o.setdefault("progreso", 0)
     o.setdefault("pausa", None)
+    o["tiempo_etapas"] = stage_times(o)
+    cur = next((t for t in o["tiempo_etapas"] if t["actual"]), None)
+    o["dias_en_etapa"] = cur["dias"] if cur else None
     steps = route_steps(o)
     if steps:
         i = current_step(o, steps)

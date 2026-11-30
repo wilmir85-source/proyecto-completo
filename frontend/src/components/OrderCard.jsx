@@ -2,6 +2,7 @@ import { Trash2, Clock, AlertTriangle, Gem, PauseCircle } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DUE_STYLES, fileUrl, fmtDate, money, stageOptions } from "@/lib/stages";
 import { ResinTag } from "@/components/ResinTag";
+import { fmtDias } from "@/components/StageTimes";
 import { DueBadge, Avatar, ProgressBar } from "@/components/Badges";
 import { MoneyGate } from "@/lib/permissions";
 
@@ -56,6 +57,11 @@ export const OrderCard = ({ order: o, canEdit, canDelete, onOpen, onMove, onDele
       </div>
     )}
     {o.stage === "Diseño 3D" && o.resina && <div className="mt-3"><ResinTag resina={o.resina} compact /></div>}
+    {o.dias_en_etapa >= 1 && (
+      <div className={`mt-2 text-xs flex items-center gap-1 ${o.dias_en_etapa >= 3 ? "text-red-300" : "text-zinc-400"}`} data-testid={`stage-days-${o.id}`}>
+        ⏱ {fmtDias(o.dias_en_etapa)} en {o.stage}
+      </div>
+    )}
     {o.ruta ? (
       <div className="mt-3 space-y-1" data-testid={`route-progress-${o.id}`}>
         <div className="text-xs text-zinc-300 font-medium">{o.progreso}% - {o.paso_actual}</div>

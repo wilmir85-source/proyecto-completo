@@ -8,7 +8,7 @@ from pymongo import ReturnDocument
 from datetime import datetime, timezone, timedelta
 from core import (db, logger, APP_NAME, ALLOWED_IMAGE_TYPES, MAX_PHOTO_BYTES, put_object, get_object, now_iso, shrink_image,
                   new_id, check_stage, check_tipo, enrich_order, check_work_type, route_steps, current_step, step_stage, with_route_tag, WORK_ROUTES, current_user, require_roles, is_staff, can_work_on, decode_token, hide_money)
-from routes_notifications import send_push_notification
+from order_events import notify_order
 
 router = APIRouter(prefix="/api")
 STAFF = require_roles("admin", "ventas")
@@ -139,24 +139,7 @@ async def op_create_order(data: dict, user) -> dict:
     await db.orders.insert_one(order)
     order.pop("_id", None)
     
-    # --- NOTIFICACIONES AL CREAR PEDIDO (En segundo plano) ---
-    async def notificar_creacion():
-        try:
-            # 1. Notificar a Admin y Ventas
-            admins = await db.users.find({"role": {"$in": ["admin", "ventas"]}, "push_subscription": {"$exists": True}}).to_list(10)
-            for u in admins:
-                await send_push_notification(u["id"], "🆕 Nuevo Pedido", f"Se registró el pedido {folio} para {order['cliente']}.", "/pedidos")
-            
-            # 2. Notificar al departamento asignado (si es distinto a Ventas o Diseño 3D)
-            dept = order.get("stage")
-            if dept and dept not in ["Ventas", "Diseño 3D"]:
-                dept_users = await db.users.find({"departamento": dept, "push_subscription": {"$exists": True}}).to_list(20)
-                for u in dept_users:
-                    await send_push_notification(u["id"], f"📌 Nuevo trabajo en {dept}", f"Pedido {folio}: {order['cliente']}", "/produccion")
-        except Exception as e:
-            logger.error(f"Error notificando nuevo pedido: {e}")
-
-    asyncio.create_task(notificar_creacion())
+    notify_order(order, "creado", f"🆕 Nuevo pedido creado: {folio} - {order['cliente']}", user["id"])
     
     return enrich_order(order)
 
@@ -219,32 +202,14 @@ async def op_update_order(order_id: str, update: dict, user) -> dict:
         ops["$push"] = {"historial": {"$each": logs}}
     await db.orders.update_one({"id": order_id}, ops)
     
-    # --- NOTIFICACIONES AL ACTUALIZAR PEDIDO (En segundo plano) ---
-    async def notificar_actualizacion():
-        try:
-            nuevo_stage = update.get("stage")
-            viejo_stage = order.get("stage")
-
-            # Si el pedido cambió de etapa
-            if nuevo_stage and nuevo_stage != viejo_stage:
-                # A. Si se movió a un departamento (Ceras, Inyección, etc.)
-                if nuevo_stage not in ["Ventas", "Diseño 3D", "Terminado", "Entregado"]:
-                    dept_users = await db.users.find({"departamento": nuevo_stage, "push_subscription": {"$exists": True}}).to_list(20)
-                    for u in dept_users:
-                        await send_push_notification(u["id"], f"📌 Pedido en {nuevo_stage}", f"El pedido {order.get('folio')} de {order['cliente']} te espera.", "/produccion")
-                
-                # B. Si se terminó o entregó
-                elif nuevo_stage in ["Terminado", "Entregado"]:
-                    admins = await db.users.find({"role": {"$in": ["admin", "ventas"]}, "push_subscription": {"$exists": True}}).to_list(10)
-                    for u in admins:
-                        await send_push_notification(u["id"], f"✅ Pedido {nuevo_stage}", f"El pedido {order.get('folio')} de {order['cliente']} finalizó.", "/pedidos")
-                    
-                    if order.get("asignado_a"):
-                        await send_push_notification(order["asignado_a"], "🎉 Trabajo Finalizado", f"El pedido {order.get('folio')} terminó.", "/mis-trabajos")
-        except Exception as e:
-            logger.error(f"Error notificando actualización: {e}")
-
-    asyncio.create_task(notificar_actualizacion())
+    nuevo = update.get("stage")
+    if nuevo and nuevo != order.get("stage"):
+        folio, cliente = order.get("folio") or "S/N", order.get("cliente")
+        if nuevo == "Entregado":
+            notify_order(order, "entregado", f"✅ {folio} entregado al cliente: {cliente}", user["id"])
+        else:
+            notify_order(order, "avance", f"📌 {folio} avanzó a {nuevo}: {cliente}", user["id"], dept=nuevo,
+                         assigned=update.get("asignado_a", order.get("asignado_a")))
     
     return enrich_order(await get_order_or_404(order_id))
 
@@ -349,6 +314,8 @@ async def advance_order(order_id: str, payload: AvanzarIn, user=Depends(current_
     nxt = steps[cur + 1]
     if step_stage(nxt) != order.get("stage"):
         return hide_money(await op_update_order(order_id, {"stage": step_stage(nxt)}, user), user)
+    notify_order(order, "avance", f"📌 {order.get('folio') or 'S/N'} avanzó a {nxt}: {order.get('cliente')}", user["id"],
+                 dept=order.get("stage"), assigned=order.get("asignado_a"))
     return await save_step(order_id, {"paso": cur + 1}, f"✅ Listo: {steps[cur]} → {nxt}", user)
 
 
@@ -360,6 +327,7 @@ async def pause_order(order_id: str, payload: MotivoIn, user=Depends(current_use
     etapa = enrich_order(dict(order)).get("paso_actual") or order.get("stage")
     pausa = {"etapa": etapa, "motivo": payload.motivo.strip(), "fecha": now_iso(), "usuario": user["name"]}
     notas = ((order.get("notas") or "").rstrip() + f"\n[PAUSADO en {etapa}]: {pausa['motivo']}").lstrip()
+    notify_order(order, "pausa", f"⏸️ {order.get('folio') or 'S/N'} pausado en {etapa}: {pausa['motivo']}", user["id"])
     return await save_step(order_id, {"pausa": pausa, "notas": notas}, f"⏸️ Pausó en {etapa}: {pausa['motivo']}", user)
 
 
@@ -370,6 +338,7 @@ async def resume_order(order_id: str, user=Depends(current_user)):
     if not p:
         raise HTTPException(400, "El trabajo no está pausado")
     notas = "\n".join(l for l in (order.get("notas") or "").split("\n") if not l.startswith("[PAUSADO en "))
+    notify_order(order, "reanudado", f"▶️ {order.get('folio') or 'S/N'} reanudado en {p['etapa']}", user["id"])
     return await save_step(order_id, {"pausa": None, "notas": notas}, f"▶️ Reanudó el trabajo en {p['etapa']}", user)
 
 
@@ -394,13 +363,7 @@ async def return_order(order_id: str, payload: RegresarIn, user=Depends(current_
     sets.update({"progreso": 0, "pausa": None, "notas": notas})
     result = await save_step(order_id, sets, f"🔄 Regresó de {desde} a {payload.destino}: {motivo}", user)
 
-    async def avisar():
-        try:
-            for u in await db.users.find({"departamento": sets["stage"], "push_subscription": {"$exists": True}}).to_list(20):
-                await send_push_notification(u["id"], f"🔄 Trabajo regresado a {sets['stage']}", f"Pedido {order.get('folio')}: {motivo}", "/produccion")
-        except Exception as e:
-            logger.error(f"Error notificando regreso: {e}")
-    asyncio.create_task(avisar())
+    notify_order(order, "regreso", f"🔄 {order.get('folio') or 'S/N'} regresó a {payload.destino}: {motivo}", user["id"], dept=sets["stage"])
     return result
 
 
@@ -412,6 +375,8 @@ async def delete_order(order_id: str, user=Depends(STAFF)):
     )
     if r.modified_count == 0:
         raise HTTPException(404, "Pedido no encontrado")
+    o = await get_order_or_404(order_id)
+    notify_order(o, "cancelado", f"🗑️ {o.get('folio') or 'S/N'} cancelado: {o.get('cliente')}", user["id"])
     return {"ok": True, "message": "Pedido archivado en el historial."}
 
 
