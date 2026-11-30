@@ -254,7 +254,7 @@ export default function Tablero() {
                 <span className={`w-1.5 h-1.5 rounded-full ${isActive ? stageStyle.bar : "bg-zinc-600"}`} />
                 {stage}
                 {count > 0 && (
-                  <span className={`ml-1 px-1 rounded-full text-xs ${isActive ? "bg-white/20" : "bg-white/10"}`}>
+                  <span className={`ml-1 px-1.5 rounded-full text-sm ${isActive ? "bg-white/20" : "bg-white/10"}`}>
                     {count}
                   </span>
                 )}
@@ -290,13 +290,13 @@ export default function Tablero() {
                     <span className={`w-2 h-2 rounded-full ${a.bar}`} />
                     <span className={`font-display text-sm uppercase tracking-widest ${a.text}`}>{stage}</span>
                   </div>
-                  <span className="text-xs bg-white/5 px-2 py-0.5 rounded-full text-zinc-400 font-mono">{list.length}</span>
+                  <span className="text-sm bg-white/5 px-2 py-0.5 rounded-full text-zinc-400 font-mono">{list.length}</span>
                 </div>
                 
                 <div className="flex-1 overflow-y-auto touch-pan-y space-y-4 pt-4 pr-1 pb-10 scrollbar-thin">
                   {list.map(cardFor)}
                   {list.length === 0 && (
-                    <div className="text-xs text-zinc-400 py-6 text-center border border-dashed border-white/5 rounded-xl bg-zinc-900/20">
+                    <div className="text-sm text-zinc-400 py-6 text-center border border-dashed border-white/5 rounded-xl bg-zinc-900/20">
                       Sin pedidos en esta etapa
                     </div>
                   )}

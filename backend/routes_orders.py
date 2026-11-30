@@ -29,13 +29,7 @@ class OrderIn(BaseModel):
     peso_metal: Optional[float] = Field(default=None, ge=0)
     piedra: Optional[str] = ""
     tipo: Optional[str] = "Fabricación"
-    tipo_trabajo: Optional[str] = None
-    correo_cliente: Optional[str] = Field(default=None, max_length=160)
-    cantidad_piedras: Optional[int] = Field(default=None, ge=0)
-    medida_talla: Optional[str] = Field(default=None, max_length=60)
-    grabado: Optional[str] = Field(default=None, max_length=200)
-    metodo_pago_anticipo: Optional[str] = Field(default=None, max_length=40)
-    anticipo: Optional[float] = Field(default=None, ge=0)
+    es_castable: Optional[bool] = False  # ✅ AGREGADO
 
 
 class OrderUpdate(BaseModel):
@@ -52,13 +46,7 @@ class OrderUpdate(BaseModel):
     peso_metal: Optional[float] = Field(default=None, ge=0)
     piedra: Optional[str] = None
     tipo: Optional[str] = None
-    tipo_trabajo: Optional[str] = None
-    correo_cliente: Optional[str] = Field(default=None, max_length=160)
-    cantidad_piedras: Optional[int] = Field(default=None, ge=0)
-    medida_talla: Optional[str] = Field(default=None, max_length=60)
-    grabado: Optional[str] = Field(default=None, max_length=200)
-    metodo_pago_anticipo: Optional[str] = Field(default=None, max_length=40)
-    import_status: Optional[str] = Field(default=None, max_length=40)
+    es_castable: Optional[bool] = None  # ✅ AGREGADO
 
 
 class AbonoIn(BaseModel):
@@ -282,7 +270,7 @@ async def create_order(payload: OrderIn, user=Depends(STAFF)):
 @router.patch("/orders/{order_id}")
 async def update_order(order_id: str, payload: OrderUpdate, user=Depends(current_user)):
     update = payload.model_dump(exclude_unset=True)
-    update = {k: v for k, v in update.items() if v is not None or k in ("asignado_a", "peso_metal", "fecha_entrega")}
+    update = {k: v for k, v in update.items() if v is not None or k in ("asignado_a", "peso_metal", "fecha_entrega", "es_castable")}
     return hide_money(await op_update_order(order_id, update, user), user)
 
 
