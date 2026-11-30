@@ -24,18 +24,20 @@ async def trim_inbox(user_id):
         await db.inbox.delete_many({"id": {"$in": [o["id"] for o in old]}})
 
 
+async def deliver_to(ids, tipo, titulo, mensaje, url, ref_id=None, push_url=None, push_body=None):
+    if ids:
+        await db.inbox.insert_many([{"id": new_id(), "user_id": uid, "tipo": tipo, "ref_id": ref_id, "titulo": titulo,
+                                     "mensaje": mensaje, "url": url, "leida": False, "created_at": now_iso()} for uid in ids])
+    for uid in ids:
+        await send_push_notification(uid, titulo, push_body or mensaje, push_url or url)
+        await trim_inbox(uid)
+
+
 async def _deliver(order, tipo, mensaje, actor_id, dept, assigned):
     try:
         ids = await recipients(actor_id, dept, assigned)
         url = f"/pedidos?pedido={order['id']}"
-        push_url = "/produccion" if dept in PRODUCTION else url
-        titulo = TITLES[tipo]
-        if ids:
-            await db.inbox.insert_many([{"id": new_id(), "user_id": uid, "tipo": tipo, "ref_id": order["id"], "titulo": titulo,
-                                         "mensaje": mensaje, "url": url, "leida": False, "created_at": now_iso()} for uid in ids])
-        for uid in ids:
-            await send_push_notification(uid, titulo, mensaje, push_url)
-            await trim_inbox(uid)
+        await deliver_to(ids, tipo, TITLES[tipo], mensaje, url, order["id"], "/produccion" if dept in PRODUCTION else url)
     except Exception as e:
         logger.error(f"Error notificando evento {tipo}: {e}")
 
