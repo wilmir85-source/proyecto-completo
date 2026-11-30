@@ -2,10 +2,20 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { FileText, Trash2, FolderOpen, Loader2, Camera, Images, Pencil, Plus, Search, LayoutGrid, X, Menu } from "lucide-react";
-import { useAuth } from "@/lib/auth";
+
+// FIX: useAuth no existe en @/lib/auth, usamos localStorage directamente
+const getUserFromStorage = () => {
+  try {
+    const stored = localStorage.getItem("user");
+    if (!stored) return null;
+    return JSON.parse(stored);
+  } catch {
+    return null;
+  }
+};
 
 export default function Moldes() {
-  const { user } = useAuth();
+  const user = getUserFromStorage();
   const canPublish = ["admin", "ventas"].includes(user?.role);
 
   const [libraries, setLibraries] = useState([]);
