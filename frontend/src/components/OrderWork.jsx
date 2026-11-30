@@ -469,7 +469,7 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         <DeadlineProgressBar fecha_entrega={order.fecha_entrega} progreso={order.progreso} stage={order.stage} />
       </div>
 
-      {/* BOTÓN FINAL (SOLO ADMIN/VENTAS) */}
+      {/* BOTÓN FINAL (SOLO ADMIN/VENTAS) */}Tablero.jsx
       {staff && order.stage === "Terminado" && (
         <div className="col-span-2 mt-4">
           <button type="button" disabled={busy}
