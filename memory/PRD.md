@@ -30,3 +30,10 @@ admin, ventas (staff: see money), trabajador (no money).
 - Orders: NewOrderDialog +MoldPicker (5 lines), OrderDetail +OrderMoldCard (2 lines). routes_orders.py untouched. Global order FAB hidden on /moldes.
 - Preview DB has sample libraries/molds tagged seed:"sample" plus TEST_ molds.
 - Pending: testing_agent run; verify OCR + Mejorar con IA in production (no AI keys in preview).
+
+## 2026-11-30 — Catálogo público para clientes
+- Backend routes_catalog.py: GET /api/public/catalog[?coleccion=] (no auth, only mostrar_en_catalogo + Activo, hides numero/tags/specs), POST /api/solicitudes-catalogo (public, honeypot, 3/hour/IP, push+bell to admin/ventas), GET/PATCH /api/solicitudes-catalogo (admin/ventas; Nueva/Atendida/Descartada). WhatsApp = env WHATSAPP_NUMBER or Mi negocio codigo_pais+telefono.
+- routes_molds.py: mostrar_en_catalogo field; only admin/ventas can change; non-Activo molds blocked/auto-unpublished.
+- Frontend: /catalogo (CatalogoPublico, forced dark, right-click/drag protection), components/catalog/{PublicMoldModal,QuoteForm}.jsx, /solicitudes page + nav item, toggle in MoldeForm, sidebar public counter + share links (general and per collection), "Público" badge on cards.
+- Preview: 4 sample molds published, Mi negocio phone set to 502 55512345, TEST_Cliente requests.
+- Pending: testing_agent run; confirmation email to client not implemented.
