@@ -114,5 +114,6 @@ export const stageOptions = (order, staff) => {
   const opts = order?.ruta_etapas
     ? [...new Set(order.ruta_etapas.slice(order.paso ?? 0))]
     : STAGES;
-  return staff ? opts : opts.filter((s) => s !== "Entregado" || s === order?.stage);
+  const canDeliver = staff && (order?.stage === "Terminado" || order?.stage === "Entregado" || !order?.ruta_etapas);
+  return canDeliver ? opts : opts.filter((s) => s !== "Entregado" || s === order?.stage);
 };

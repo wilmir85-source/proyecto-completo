@@ -9,8 +9,9 @@ import { Textarea } from "@/components/ui/textarea";
 const btn = "w-full min-h-[52px] rounded-xl text-sm font-semibold px-4 transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed";
 const sel = "w-full h-12 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm text-zinc-200";
 
-const ReasonDialog = ({ open, onClose, title, reasons, confirmLabel, confirmCls, onConfirm, children, testid }) => {
-  const [motivo, setMotivo] = useState("");
+const ReasonDialog = ({ open, onClose, title, reasons, confirmLabel, confirmCls, onConfirm, children, testid, onMotivoChange }) => {
+  const [motivo, setMotivoRaw] = useState("");
+  const setMotivo = (m) => { setMotivoRaw(m); onMotivoChange?.(m); };
   const [saving, setSaving] = useState(false);
   const submit = async () => {
     if (motivo.trim().length < 2) return toast.error("Escribe el motivo");
@@ -101,7 +102,8 @@ export const WorkActions = ({ order, onChange }) => {
         confirmLabel="⏸️ Pausar" confirmCls="bg-amber-500 text-black" onConfirm={(motivo) => call("pausar", { motivo }, "Trabajo pausado")} />
       <ReasonDialog open={modal === "return"} onClose={() => setModal(null)} title="Regresar pedido" reasons={RETURN_REASONS} testid="return-dialog"
         confirmLabel={`🔄 Regresar a ${destino || "…"}`} confirmCls="bg-red-600 text-white"
-        onConfirm={(motivo) => call("regresar", { motivo, destino }, `Regresado a ${destino}`)}>
+        onConfirm={(motivo) => call("regresar", { motivo, destino }, `Regresado a ${destino}`)}
+        onMotivoChange={(m) => routed && setDestino(suggestReturn(order.ruta, idx, m))}>
         {(motivo) => {
           const sugerido = routed ? suggestReturn(order.ruta, idx, motivo) : null;
           return (

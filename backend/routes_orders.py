@@ -58,6 +58,7 @@ class OrderUpdate(BaseModel):
     medida_talla: Optional[str] = Field(default=None, max_length=60)
     grabado: Optional[str] = Field(default=None, max_length=200)
     metodo_pago_anticipo: Optional[str] = Field(default=None, max_length=40)
+    import_status: Optional[str] = Field(default=None, max_length=40)
 
 
 class AbonoIn(BaseModel):
@@ -126,7 +127,6 @@ async def op_create_order(data: dict, user) -> dict:
         "id": new_id(), 
         "folio": folio, 
         "fotos": [], 
-        "abonos": [], 
         "progreso": 0, 
         "creado_por": user["name"],
         "asignado_nombre": await assignee_name(data.get("asignado_a")),
@@ -188,6 +188,8 @@ async def op_update_order(order_id: str, update: dict, user) -> dict:
         if new_stage and new_stage != order.get("stage"):
             if new_stage == "Entregado" and not is_staff(user):
                 raise HTTPException(403, "Solo administración o ventas pueden cerrar el pedido al cliente")
+            if new_stage == "Entregado" and order.get("stage") != "Terminado":
+                raise HTTPException(400, "Solo se puede entregar al cliente un pedido Terminado")
             etapas = [step_stage(s) for s in steps]
             if new_stage not in etapas:
                 raise HTTPException(400, f"{new_stage} no es parte de la ruta de este pedido")
@@ -378,7 +380,7 @@ async def return_order(order_id: str, payload: RegresarIn, user=Depends(current_
     motivo = payload.motivo.strip()
     if steps:
         cur = current_step(order, steps)
-        valid = [i for i in range(cur) if steps[i] != "Ventas"] or list(range(cur))
+        valid = [i for i in range(cur) if steps[i] != "Ventas"]
         dest = next((i for i in valid if steps[i] == payload.destino), None)
         if dest is None:
             raise HTTPException(400, "Elige una etapa anterior válida de la ruta")
