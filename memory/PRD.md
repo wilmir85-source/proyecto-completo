@@ -23,3 +23,10 @@ admin, ventas (staff: see money), trabajador (no money).
 - P1: Notify requester when requisition status changes; delete requisition.
 - P2: Duplicate TERMINADO badges in detail.
 - P2: Exclude archived orders from active stats; dark-themed date picker.
+
+## 2026-11-30 — Moldes: catálogo de lujo
+- New: lib/molds.js, MoldeSidebar, MoldeCard, MoldeForm, MoldeDetail, NewMoldeDialog, ScanCollectionDialog, MoldPicker, OrderMoldCard; pages/Moldes.jsx rewritten (OCR scan/review/save flow kept; /molds/scan untouched).
+- Backend routes_molds.py: optional fields (nombre, descripcion, categoria, subcategoria, metal, talla, peso, tipo_piedra, cantidad_piedras, tags, estado, favorito, fotos, veces_usado, ultimo_uso); GET /molds, /molds/next-number (MJ-M-XXX), /molds/{id}, duplicate, improve-description (Groq), /molds/{id}/use (sets order.molde_id + counter). Duplicate numero check per collection. Deleting a collection now keeps its molds (libreria_id=null).
+- Orders: NewOrderDialog +MoldPicker (5 lines), OrderDetail +OrderMoldCard (2 lines). routes_orders.py untouched. Global order FAB hidden on /moldes.
+- Preview DB has sample libraries/molds tagged seed:"sample" plus TEST_ molds.
+- Pending: testing_agent run; verify OCR + Mejorar con IA in production (no AI keys in preview).
