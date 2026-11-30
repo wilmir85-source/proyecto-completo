@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
-import { Camera, Image as ImageIcon, Trash2, Sparkles, Loader2, Star, X, Gem } from "lucide-react";
+import { Camera, Image as ImageIcon, Trash2, Sparkles, Loader2, Star, X, Gem, Globe } from "lucide-react";
 import { CATEGORIES, SUBCATS, MOLD_METALS, ESTADOS, uploadMoldPhoto } from "@/lib/molds";
 
 export const fieldCls = "w-full min-h-[48px] rounded-xl border border-[var(--m-border)] bg-[var(--m-inset)] px-3 py-2.5 text-base text-[var(--m-text)] placeholder:text-[var(--m-muted)]/70 focus:outline-none focus:border-[#c5a572] focus:ring-2 focus:ring-[#c5a572]/20 transition-colors";
@@ -104,7 +104,7 @@ const ImproveBtn = ({ form, set }) => {
   );
 };
 
-export const MoldeForm = ({ form, setForm, libraries }) => {
+export const MoldeForm = ({ form, setForm, libraries, canPublish = false }) => {
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const on = (k) => (e) => set({ [k]: e.target.value });
   const subs = SUBCATS[form.categoria] || [];
@@ -144,13 +144,20 @@ export const MoldeForm = ({ form, setForm, libraries }) => {
       <Section n={5} title="Etiquetas y estado">
         <Field label="Etiquetas"><Tags tags={form.tags} onChange={(tags) => set({ tags })} /></Field>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-          <Field label="Estado"><select value={form.estado} onChange={on("estado")} className={fieldCls} data-testid="select-mold-estado">
+          <Field label="Estado"><select value={form.estado} onChange={(e) => set({ estado: e.target.value, ...(e.target.value !== "Activo" && { mostrar_en_catalogo: false }) })} className={fieldCls} data-testid="select-mold-estado">
             {ESTADOS.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
           <label className="min-h-[48px] flex items-center justify-between gap-3 rounded-xl border border-[var(--m-border)] bg-[var(--m-inset)] px-3 cursor-pointer">
             <span className="flex items-center gap-2 text-sm"><Star className={`w-4 h-4 ${form.favorito ? "fill-[#c5a572] text-[#c5a572]" : "text-[var(--m-muted)]"}`} /> Favorito</span>
             <Switch checked={!!form.favorito} onCheckedChange={(favorito) => set({ favorito })} className="data-[state=checked]:bg-[#c5a572]" data-testid="switch-mold-favorito" />
           </label>
         </div>
+        {canPublish && (
+          <label className={`min-h-[56px] flex items-center justify-between gap-3 rounded-xl border px-3 py-2 cursor-pointer transition-colors ${form.mostrar_en_catalogo ? "border-[#c5a572]/60 bg-[#c5a572]/10" : "border-[var(--m-border)] bg-[var(--m-inset)]"}`} data-testid="mold-public-toggle-row">
+            <span className="flex items-start gap-2 text-sm"><Globe className="w-4 h-4 mt-0.5 text-[var(--m-gold)]" /><span>Mostrar en catálogo público
+              <span className="block text-xs text-[var(--m-muted)]">{form.estado === "Activo" ? "Los clientes verán la foto, el nombre y la categoría" : "Solo los moldes activos pueden publicarse"}</span></span></span>
+            <Switch checked={!!form.mostrar_en_catalogo} disabled={form.estado !== "Activo"} onCheckedChange={(v) => set({ mostrar_en_catalogo: v })} className="data-[state=checked]:bg-[#c5a572]" data-testid="switch-mold-public" />
+          </label>
+        )}
       </Section>
     </div>
   );

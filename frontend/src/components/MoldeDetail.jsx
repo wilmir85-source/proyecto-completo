@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Save, Copy, Trash2, X, Loader2 } from "lucide-react";
@@ -27,6 +28,7 @@ const actBtn = "min-h-[48px] px-4 rounded-xl text-sm font-semibold flex items-ce
 
 export const MoldeDetail = ({ moldId, libraries: libsProp, onClose, onChanged, onOpenOther, readOnly = false }) => {
   const [mold, setMold] = useState(null);
+  const { user } = useAuth();
   const [form, setForm] = useState(null);
   const [libraries, setLibraries] = useState(libsProp || []);
   const [busy, setBusy] = useState("");

@@ -4,7 +4,7 @@ import { Bell, CheckCheck } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useInbox } from "@/hooks/useInbox";
 
-const ICONS = { creado: "🆕", avance: "📌", pausa: "⏸️", reanudado: "▶️", regreso: "🔄", entregado: "✅", cancelado: "🗑️", requisicion: "📦", recordatorio: "⏸️", reporte: "📊" };
+const ICONS = { creado: "🆕", avance: "📌", pausa: "⏸️", reanudado: "▶️", regreso: "🔄", entregado: "✅", cancelado: "🗑️", requisicion: "📦", recordatorio: "⏸️", reporte: "📊", solicitud: "📝" };
 
 const timeAgo = (iso) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);

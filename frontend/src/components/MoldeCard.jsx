@@ -1,4 +1,4 @@
-import { Gem, Star } from "lucide-react";
+import { Gem, Star, Globe } from "lucide-react";
 import { categoryOf, moldName, moldPhotos } from "@/lib/molds";
 
 export const MoldeCard = ({ mold, index = 0, onOpen }) => {
@@ -13,6 +13,7 @@ export const MoldeCard = ({ mold, index = 0, onOpen }) => {
           ? <img src={photo} alt={moldName(mold)} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.06]" />
           : <div className="w-full h-full flex items-center justify-center bg-[radial-gradient(circle_at_50%_40%,rgba(197,165,114,0.18),transparent_65%)]"><Gem className="w-10 h-10 text-[#c5a572]/60" strokeWidth={1.1} /></div>}
         {mold.favorito && <span className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/55 backdrop-blur flex items-center justify-center" data-testid={`mold-card-fav-${mold.id}`}><Star className="w-4 h-4 fill-[#c5a572] text-[#c5a572]" /></span>}
+        {mold.mostrar_en_catalogo && <span className="absolute top-2 left-2 h-7 px-2 rounded-full bg-black/60 backdrop-blur text-[10px] text-[#e8cf9c] flex items-center gap-1" data-testid={`mold-card-public-${mold.id}`}><Globe className="w-3 h-3" /> Público</span>}
         {mold.estado && mold.estado !== "Activo" && <span className="absolute bottom-2 left-2 text-[10px] uppercase tracking-wider bg-black/65 text-zinc-100 rounded-full px-2 py-0.5">{mold.estado}</span>}
       </div>
       <div className="px-1.5 pt-2.5 pb-1 space-y-1.5 min-w-0">

@@ -16,7 +16,7 @@ export const SORTS = [
   ["recent", "Más recientes"], ["used", "Más usados"], ["az", "Alfabético A-Z"], ["za", "Alfabético Z-A"],
   ["num_asc", "Número ascendente"], ["num_desc", "Número descendente"],
 ];
-export const QUICK = [["recent", "Recientes"], ["used", "Más usados"], ["oro", "Solo oro"], ["plata", "Solo plata"], ["fav", "Favoritos"]];
+export const QUICK = [["recent", "Recientes"], ["used", "Más usados"], ["oro", "Solo oro"], ["plata", "Solo plata"], ["fav", "Favoritos"], ["public", "En catálogo público"]];
 
 const norm = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -52,6 +52,7 @@ export const applyFilters = (molds, f) => molds.filter((m) => {
   if (q === "oro" && !(m.metal || "").startsWith("Oro")) return false;
   if (q === "plata" && !(m.metal || "").startsWith("Plata")) return false;
   if (q === "fav" && !m.favorito) return false;
+  if (q === "public" && !m.mostrar_en_catalogo) return false;
   const day = (m.created_at || "").slice(0, 10);
   if (f.from && day < f.from) return false;
   if (f.to && day > f.to) return false;
@@ -72,7 +73,7 @@ export const sortMolds = (list, sort) => {
 
 export const EMPTY_MOLD = {
   numero: "", nombre: "", descripcion: "", categoria: "Anillo", subcategoria: "", libreria_id: "", metal: "", talla: "",
-  peso: "", tipo_piedra: "", cantidad_piedras: "", tags: [], estado: "Activo", favorito: false, foto_url: "", fotos: [],
+  peso: "", tipo_piedra: "", cantidad_piedras: "", tags: [], estado: "Activo", favorito: false, mostrar_en_catalogo: false, foto_url: "", fotos: [],
 };
 
 export const toForm = (m) => ({
@@ -86,7 +87,7 @@ export const toPayload = (f) => ({
   numero: f.numero, nombre: f.nombre.trim(), descripcion: f.descripcion, categoria: f.categoria, subcategoria: f.subcategoria || "",
   libreria_id: f.libreria_id || null, metal: f.metal || "", talla: f.talla, tipo_piedra: f.tipo_piedra, tags: f.tags,
   peso: f.peso === "" ? null : parseFloat(f.peso), cantidad_piedras: f.cantidad_piedras === "" ? null : parseInt(f.cantidad_piedras, 10),
-  estado: f.estado, favorito: !!f.favorito, foto_url: f.foto_url || "", fotos: f.fotos,
+  estado: f.estado, favorito: !!f.favorito, mostrar_en_catalogo: !!f.mostrar_en_catalogo, foto_url: f.foto_url || "", fotos: f.fotos,
 });
 
 export const uploadMoldPhoto = async (api, file) => {
@@ -94,4 +95,11 @@ export const uploadMoldPhoto = async (api, file) => {
   data.append("file", file);
   const r = await api.post("/molds/upload-photo", data, { headers: { "Content-Type": "multipart/form-data" } });
   return r.data?.url;
+};
+
+export const catalogUrl = (libId) => `${window.location.origin}/catalogo${libId ? `?c=${libId}` : ""}`;
+export const shareLink = async (url, title, toast) => {
+  if (navigator.share) { try { await navigator.share({ title, url }); return; } catch (e) { if (e?.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(url); toast.success("Enlace copiado", { description: url }); }
+  catch { window.prompt("Copia este enlace:", url); }
 };

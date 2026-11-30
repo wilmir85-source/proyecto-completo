@@ -47,6 +47,7 @@ class MoldeIn(BaseModel):
     tags: Optional[List[str]] = None
     estado: Optional[str] = None
     favorito: Optional[bool] = None
+    mostrar_en_catalogo: Optional[bool] = None
     fotos: Optional[List[str]] = None
 
 class MoldeUpdate(BaseModel):
@@ -69,6 +70,7 @@ class MoldeUpdate(BaseModel):
     tags: Optional[List[str]] = None
     estado: Optional[str] = None
     favorito: Optional[bool] = None
+    mostrar_en_catalogo: Optional[bool] = None
     fotos: Optional[List[str]] = None
 
 class TextoIn(BaseModel):
@@ -277,6 +279,15 @@ async def next_auto_number():
     top = max([int(m["numero"][len(AUTO_PREFIX):]) for m in nums], default=0)
     return f"{AUTO_PREFIX}{top + 1:03d}"
 
+def check_catalog(data: dict, user, estado_actual=None):
+    if "mostrar_en_catalogo" in data and user.get("role") not in ("admin", "ventas"):
+        data.pop("mostrar_en_catalogo")
+    estado = data.get("estado") or estado_actual or "Activo"
+    if estado != "Activo":
+        if data.get("mostrar_en_catalogo"):
+            raise HTTPException(400, "Solo los moldes activos pueden mostrarse en el catálogo público")
+        data["mostrar_en_catalogo"] = False
+
 async def ensure_unique(numero: str, libreria_id, exclude_id: str = None):
     q = {"numero": numero, "libreria_id": libreria_id}
     if exclude_id:
@@ -302,6 +313,8 @@ async def save_mold(payload: MoldeIn, user=Depends(current_user)):
     molde["created_at"] = now_iso()
     molde["veces_usado"] = 0
     molde["estado"] = molde.get("estado") or "Activo"
+    check_catalog(molde, user)
+    molde["mostrar_en_catalogo"] = bool(molde.get("mostrar_en_catalogo"))
     await db.molds.insert_one(molde)
     molde.pop("_id", None)
     return molde
@@ -348,6 +361,9 @@ async def update_mold(molde_id: str, payload: MoldeUpdate, user=Depends(current_
             raise HTTPException(400, "El número es obligatorio")
         actual = await db.molds.find_one({"id": molde_id}, {"_id": 0, "libreria_id": 1}) or {}
         await ensure_unique(updates["numero"], updates.get("libreria_id", actual.get("libreria_id")), molde_id)
+    if "estado" in updates or "mostrar_en_catalogo" in updates:
+        actual = await db.molds.find_one({"id": molde_id}, {"_id": 0, "estado": 1}) or {}
+        check_catalog(updates, user, actual.get("estado"))
     if updates:
         await db.molds.update_one({"id": molde_id}, {"$set": updates})
     return await db.molds.find_one({"id": molde_id}, {"_id": 0})
@@ -358,7 +374,7 @@ async def duplicate_mold(molde_id: str, user=Depends(current_user)):
     if not m:
         raise HTTPException(404, "Molde no encontrado")
     m.update({"id": new_id(), "numero": await next_auto_number(), "creado_por": user["name"], "created_at": now_iso(),
-              "veces_usado": 0, "ultimo_uso": None, "favorito": False})
+              "veces_usado": 0, "ultimo_uso": None, "favorito": False, "mostrar_en_catalogo": False})
     if m.get("nombre"):
         m["nombre"] = f"{m['nombre']} (copia)"
     await db.molds.insert_one(m)

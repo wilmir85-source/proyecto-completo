@@ -15,6 +15,7 @@ import routes_notifications
 import routes_molds  # <-- NUEVA IMPORTACIÓN AGREGADA AQUÍ
 import routes_requisitions
 import routes_cron
+import routes_catalog
 
 app = FastAPI(title="Jarvis Joyería API")
 health = APIRouter(prefix="/api")
@@ -28,7 +29,7 @@ async def root():
 # AGREGAMOS LOS ROUTERS A LA LISTA (Incluyendo routes_molds)
 for r in (health, routes_auth.router, routes_orders.router, routes_misc.router, routes_jarvis.router,
           routes_inventory.router, routes_clients.router, routes_pdf.router, routes_settings.router,
-          routes_notifications.router, routes_molds.router, routes_requisitions.router, routes_cron.router): # <-- NUEVO ROUTER AGREGADO AQUÍ
+          routes_notifications.router, routes_molds.router, routes_requisitions.router, routes_cron.router, routes_catalog.router): # <-- NUEVO ROUTER AGREGADO AQUÍ
     app.include_router(r)
 
 app.add_middleware(

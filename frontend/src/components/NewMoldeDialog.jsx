@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Loader2, Plus, Save } from "lucide-react";
@@ -8,6 +9,7 @@ import { moldDialogCls, DialogBar } from "@/components/MoldeDetail";
 import { EMPTY_MOLD, toPayload } from "@/lib/molds";
 
 export const NewMoldeDialog = ({ open, onClose, libraries, defaultLib = "", defaultCat = "", onCreated }) => {
+  const { user } = useAuth();
   const [form, setForm] = useState(EMPTY_MOLD);
   const [busy, setBusy] = useState("");
   const [made, setMade] = useState(0);
@@ -36,7 +38,7 @@ export const NewMoldeDialog = ({ open, onClose, libraries, defaultLib = "", defa
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={moldDialogCls} data-testid="new-mold-dialog">
         <DialogBar title="Nuevo molde" sub={made ? `${made} creado${made > 1 ? "s" : ""} en esta sesión` : "El número se asigna automáticamente"} onClose={onClose} />
-        <div className="px-5 sm:px-7 py-5"><MoldeForm form={form} setForm={setForm} libraries={libraries} /></div>
+        <div className="px-5 sm:px-7 py-5"><MoldeForm form={form} setForm={setForm} libraries={libraries} canPublish={["admin", "ventas"].includes(user?.role)} /></div>
         <div className="sticky bottom-0 z-20 grid grid-cols-1 sm:grid-cols-2 gap-2 px-5 sm:px-7 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-[var(--m-inset)]/95 backdrop-blur-xl border-t border-[#c5a572]/20">
           <button type="button" onClick={() => save(false)} disabled={!!busy || !form.numero} className="btn-gold min-h-[48px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50" data-testid="btn-new-mold-save">
             {busy === "save" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Guardar molde</button>

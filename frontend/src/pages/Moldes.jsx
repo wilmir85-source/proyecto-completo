@@ -1,17 +1,20 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { Loader2, Camera, Images, Menu, Plus, Search, X, FileText, Gem } from "lucide-react";
+import { Loader2, Camera, Images, Menu, Plus, Search, X, FileText, Gem, Share2 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { MoldeSidebar } from "@/components/MoldeSidebar";
 import { MoldeCard } from "@/components/MoldeCard";
 import { MoldeDetail } from "@/components/MoldeDetail";
 import { NewMoldeDialog } from "@/components/NewMoldeDialog";
 import { ScanCollectionDialog } from "@/components/ScanCollectionDialog";
-import { applyFilters, sortMolds, categoryOf, SORTS, CATEGORY_PLURAL } from "@/lib/molds";
+import { applyFilters, sortMolds, categoryOf, SORTS, CATEGORY_PLURAL, catalogUrl, shareLink } from "@/lib/molds";
 
 const EMPTY_F = { search: "", cat: "", sub: "", lib: "", metal: "", estado: "", quick: "", fav: false, from: "", to: "" };
 
 export default function Moldes() {
+  const { user } = useAuth();
+  const canPublish = ["admin", "ventas"].includes(user?.role);
   const [libraries, setLibraries] = useState([]);
   const [molds, setMolds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -46,7 +49,7 @@ export default function Moldes() {
   const currentLib = libraries.find((l) => l.id === f.lib);
   const visible = useMemo(() => sortMolds(applyFilters(molds, f), sort), [molds, f, sort]);
   const counts = useMemo(() => {
-    const c = { all: molds.length, cat: {}, lib: {} };
+    const c = { all: molds.length, cat: {}, lib: {}, public: molds.filter((m) => m.mostrar_en_catalogo).length };
     molds.forEach((m) => { const k = categoryOf(m); c.cat[k] = (c.cat[k] || 0) + 1; if (m.libreria_id) c.lib[m.libreria_id] = (c.lib[m.libreria_id] || 0) + 1; });
     return c;
   }, [molds]);
@@ -62,6 +65,7 @@ export default function Moldes() {
     catch { toast.error("Error al borrar"); }
   };
 
+  const shareCatalog = (lib) => shareLink(catalogUrl(lib?.id), lib ? `Colección ${lib.nombre} · Mundo de Joyas` : "Catálogo · Mundo de Joyas", toast);
   const pickFiles = (multiple) => (multiple ? multipleFileRef : singleFileRef).current?.click();
   const startScan = () => {
     setDrawer(false);
@@ -176,7 +180,7 @@ export default function Moldes() {
   const scanLibName = scanTarget.newName || libraries.find((l) => l.id === scanTarget.libId)?.nombre || "Sin colección";
   const sidebar = (
     <MoldeSidebar f={f} setF={setF} counts={counts} libraries={libraries}
-      onNew={() => { setDrawer(false); setNewOpen(true); }} onScan={startScan} onCreateLib={createLibrary} onDeleteLib={deleteLibrary} />
+      onNew={() => { setDrawer(false); setNewOpen(true); }} onScan={startScan} onCreateLib={createLibrary} onDeleteLib={deleteLibrary} canPublish={canPublish} onShareCatalog={shareCatalog} />
   );
 
   return (
@@ -218,6 +222,7 @@ export default function Moldes() {
               <label className="text-xs text-[var(--m-muted)] flex items-center gap-2">Ordenar:
                 <select value={sort} onChange={(e) => setSort(e.target.value)} className="min-h-[44px] rounded-xl border border-[var(--m-border)] bg-[var(--m-surface)] px-3 text-sm text-[var(--m-text)]" data-testid="mold-sort">
                   {SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+              {canPublish && currentLib && <button type="button" onClick={() => shareCatalog(currentLib)} className="min-h-[44px] px-3 rounded-xl border border-[#c5a572]/40 text-[var(--m-gold)] bg-[var(--m-surface)] flex items-center gap-1.5 text-sm" data-testid="btn-share-current-lib"><Share2 className="w-4 h-4" /> Compartir colección</button>}
               <button type="button" onClick={() => window.print()} className="hidden sm:flex min-h-[44px] px-3 rounded-xl border border-[var(--m-border)] bg-[var(--m-surface)] items-center gap-1.5 text-sm" data-testid="btn-molds-pdf"><FileText className="w-4 h-4" /> PDF</button>
             </div>
           </div>
