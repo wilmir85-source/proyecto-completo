@@ -2,7 +2,18 @@ export const STAGES = [
   "Ventas", "Diseño 3D", "Ceras", "Inyección", "Vulcanizado",
   "Casting", "Fabricación", "Grabado Láser", "Reparaciones", "Importación de máquinas", "Terminado", "Entregado",
 ];
-export const ORDER_TYPES = ["Diseño", "Fabricación", "Reparación", "Grabado", "Importación de máquinas", "Otro"];
+
+export const ORDER_TYPES = [
+  "Fabricación",
+  "Diseño con molde",
+  "Diseño solo cera",
+  "STL",
+  "Reparación",
+  "Grabado",
+  "Importación de máquinas",
+  "Otro"
+];
+
 export const DEPARTMENTS = STAGES.filter((s) => s !== "Terminado" && s !== "Entregado");
 
 export const STAGE_HEX = {
