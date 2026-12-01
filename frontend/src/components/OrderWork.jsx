@@ -22,18 +22,26 @@ const CIERRE = ["Terminado", "Entregado"];
 
 export const buildRoute = (tipo, esCastable) => {
   if (tipo === "Importación de máquinas") return [...IMPORT_STAGES];
-  if (tipo === "Inyección") return ["Ventas", "Vulcanizado", "Inyección", "Casting", "Fabricación", ...CIERRE];
-  if (tipo === "Vulcanizado") return esCastable
-    ? ["Ventas", "Vulcanizado", "Inyección", "Casting", "Fabricación", ...CIERRE]
-    : ["Ventas", "Vulcanizado", ...CIERRE];
-  if (tipo === "Ceras") return esCastable
-    ? ["Ventas", "Ceras", "Casting", "Fabricación", ...CIERRE]
-    : ["Ventas", "Ceras", ...CIERRE];
-  if (isDigitalType(tipo)) return esCastable
-    ? ["Ventas", "Diseño 3D", "Casting", "Fabricación", ...CIERRE]
-    : ["Ventas", "Diseño 3D", ...CIERRE];
-  if (tipo === "Reparaciones") return ["Ventas", "Reparaciones", ...CIERRE];
-  if (tipo === "Grabado Láser") return ["Ventas", "Grabado Láser", ...CIERRE];
+  
+  if (tipo === "Fabricación") {
+    return ["Ventas", "Inyección", "Casting", "Fabricación", ...CIERRE];
+  }
+  
+  if (tipo === "Diseño con molde") {
+    return ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Casting", "Fabricación", ...CIERRE];
+  }
+  
+  if (tipo === "Diseño solo cera") {
+    return ["Ventas", "Diseño 3D", "Ceras", "Casting", "Fabricación", ...CIERRE];
+  }
+  
+  if (tipo === "STL") {
+    return ["Ventas", "Casting", "Fabricación", ...CIERRE];
+  }
+  
+  if (tipo === "Reparación") return ["Ventas", "Reparaciones", ...CIERRE];
+  if (tipo === "Grabado") return ["Ventas", "Grabado Láser", ...CIERRE];
+  
   return ["Ventas", "Diseño 3D", "Ceras", "Casting", "Fabricación", ...CIERRE];
 };
 
@@ -287,7 +295,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         </div>
       )}
 
-      {/* ETAPA ACTUAL */}
       <div className="col-span-2">
         <Label>Etapa actual</Label>
         {staff ? (
@@ -310,7 +317,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         )}
       </div>
 
-      {/* BOTÓN "LISTO" (AHORA VISIBLE PARA TODOS, ADMINS Y TRABAJADORES) */}
       {!isImport && nextStage && (
         <div className="col-span-2 mt-1">
           <button type="button" disabled={busy || pause.paused}
@@ -324,7 +330,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         </div>
       )}
 
-      {/* TERMINADO: el trabajador ya no puede hacer nada; el cierre es de admin/ventas */}
       {!staff && !isImport && order.stage === "Terminado" && (
         <div className="col-span-2 flex items-center gap-2 text-[11px] text-zinc-500 bg-zinc-900/40 border border-white/5 rounded-lg px-3 py-2">
           <Lock className="w-3.5 h-3.5 shrink-0" />
@@ -332,7 +337,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         </div>
       )}
 
-      {/* AVANCE DE IMPORTACIÓN */}
       {isImport && canAdvanceImport && (
         <div className="col-span-2 mt-1">
           <button type="button" disabled={busy}
@@ -344,7 +348,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         </div>
       )}
 
-      {/* PAUSA / REPETIR (trabajadores) — nunca en una orden cerrada */}
       {!staff && !isImport && !closed && (
         <div className="col-span-2 grid grid-cols-2 gap-2 mt-1">
           {!pause.paused && order.stage !== "Terminado" && (
@@ -362,7 +365,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         </div>
       )}
 
-      {/* RASTREADOR DE IMPORTACIÓN */}
       {isImport && (
         <div className="col-span-2 bg-blue-950/20 border border-blue-900/50 p-3 rounded-lg mt-1">
           <Label>Seguimiento del Paquete (Interno)</Label>
@@ -374,7 +376,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         </div>
       )}
 
-      {/* TIPO DE TRABAJO Y CASTABLE (Solo Admin/Ventas) — reescriben la ruta */}
       {staff && !isImport && (
         <div className="col-span-2 grid grid-cols-2 gap-3 bg-zinc-900/30 p-3 rounded-lg border border-white/5 mt-2">
           <div>
@@ -387,7 +388,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
           </div>
           <div>
             <Label>¿Es Castable? (Fundición)</Label>
-            {/* ARREGLO AQUÍ: El span tiene pointer-events-none para que el clic pase directo al checkbox */}
             <label className="flex items-center gap-2 h-9 cursor-pointer bg-zinc-950 px-3 rounded-md border border-zinc-800 hover:border-[#c5a572] transition-colors">
               <input 
                 type="checkbox" 
@@ -403,7 +403,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         </div>
       )}
 
-      {/* ASIGNAR TRABAJADOR */}
       <div className="col-span-2">
         <Label>Asignar joyero / trabajador</Label>
         {staff ? (
@@ -420,7 +419,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         )}
       </div>
 
-      {/* FECHA DE ENTREGA Y MATERIALES */}
       {staff && (
         <>
           <div className="col-span-2">
@@ -455,7 +453,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         </>
       )}
 
-      {/* PROGRESO */}
       <div className="col-span-2 mt-2">
         <div className="flex justify-between mb-1"><Label>Progreso</Label><span className="text-xs font-mono text-amber-400">{progreso}%</span></div>
         <Slider value={[progreso]} max={100} step={5} disabled={busy}
@@ -469,7 +466,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         <DeadlineProgressBar fecha_entrega={order.fecha_entrega} progreso={order.progreso} stage={order.stage} />
       </div>
 
-      {/* BOTÓN FINAL (SOLO ADMIN/VENTAS) */}Tablero.jsx
       {staff && order.stage === "Terminado" && (
         <div className="col-span-2 mt-4">
           <button type="button" disabled={busy}
