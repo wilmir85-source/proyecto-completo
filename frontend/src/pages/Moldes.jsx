@@ -1,12 +1,27 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { FileText, Trash2, FolderOpen, Loader2, Camera, Images, Pencil, Plus, Search, LayoutGrid, X, Star, StarOff } from "lucide-react";
+import { FileText, Trash2, FolderOpen, Loader2, Camera, Images, Pencil, Plus, Search, LayoutGrid, X, Star, StarOff, Menu } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+
+// Hook para detectar móvil
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 1024);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
+  return isMobile;
+}
 
 export default function Moldes() {
   const { user } = useAuth();
   const canPublish = ["admin", "ventas"].includes(user?.role);
+  const isMobile = useIsMobile();
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [libraries, setLibraries] = useState([]);
   const [selectedLib, setSelectedLib] = useState(null);
@@ -19,7 +34,6 @@ export default function Moldes() {
   const [newLibName, setNewLibName] = useState("");
   const [showNewLib, setShowNewLib] = useState(false);
 
-  // Modal
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [isEditMode, setIsEditMode] = useState(true);
@@ -28,7 +42,6 @@ export default function Moldes() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const photoInputRef = useRef(null);
 
-  // OCR / Batch
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchTitle, setBatchTitle] = useState("");
   const [batchMoldes, setBatchMoldes] = useState([]);
@@ -40,17 +53,14 @@ export default function Moldes() {
   const singleFileRef = useRef(null);
   const multipleFileRef = useRef(null);
 
-  // Filtros
   const [f, setF] = useState({ search: "", lib: "" });
 
-  // --- Cargar colecciones ---
   const loadLibraries = useCallback(async () => {
     try { const r = await api.get("/libraries"); setLibraries(r.data); } catch { toast.error("Error al cargar colecciones"); }
   }, []);
 
   useEffect(() => { loadLibraries(); }, [loadLibraries]);
 
-  // --- Cargar moldes ---
   const loadMolds = useCallback(async () => {
     if (!selectedLib) return;
     try {
@@ -61,7 +71,6 @@ export default function Moldes() {
 
   useEffect(() => { loadMolds(); }, [selectedLib, loadMolds]);
 
-  // --- Categorías dinámicas ---
   const dynamicCategories = useMemo(() => {
     const tiposDeMoldes = molds.map(m => m.tipo?.toUpperCase()).filter(Boolean);
     const combinadas = new Set(["TODOS", ...tiposDeMoldes, ...customCategories.map(c => c.toUpperCase())]);
@@ -85,7 +94,6 @@ export default function Moldes() {
     }
   };
 
-  // --- Crear / borrar colección ---
   const createLibrary = async (name) => {
     try {
       const r = await api.post("/libraries", { nombre: name });
@@ -114,7 +122,6 @@ export default function Moldes() {
     } catch { toast.error("Error al borrar"); }
   };
 
-  // --- OCR ---
   const startScan = (multiple = false) => {
     if (!selectedLib) {
       toast.error("Primero selecciona una colección");
@@ -123,6 +130,7 @@ export default function Moldes() {
     setScanTarget({ libId: selectedLib.id, newName: "" });
     if (multiple) multipleFileRef.current?.click();
     else singleFileRef.current?.click();
+    if (isMobile) setDrawerOpen(false);
   };
 
   const processFiles = async (files) => {
@@ -209,12 +217,12 @@ export default function Moldes() {
     setBatchMoldes(nuevos);
   };
 
-  // --- Modal de molde ---
   const openNewModal = () => {
     setEditing(null);
     setFormData({ numero: "", tipo: selectedCategory !== "TODOS" ? selectedCategory : "", carrera: "", medida: "", notas: "", foto_url: "" });
     setIsEditMode(true);
     setModalOpen(true);
+    if (isMobile) setDrawerOpen(false);
   };
 
   const openViewModal = (m) => {
@@ -268,7 +276,6 @@ export default function Moldes() {
     toast.success("Enlace copiado al portapapeles");
   };
 
-  // --- Filtros ---
   const filteredMolds = useMemo(() => {
     const q = (f.search || search).toLowerCase();
     return molds.filter(m => {
@@ -278,13 +285,27 @@ export default function Moldes() {
     });
   }, [molds, f.search, search, selectedCategory]);
 
-  // --- Estilos tipo Spotify ---
+  // --- Estilos ---
   const s = {
     page: { minHeight: "100vh", background: "#0a0a0a", color: "#e5e5e5", fontFamily: "'Inter', sans-serif" },
     layout: { display: "flex", minHeight: "100vh" },
     
-    // Sidebar
-    sidebar: { width: "280px", background: "#000000", borderRight: "1px solid #1a1a1a", padding: "20px 0", display: "flex", flexDirection: "column", position: "fixed", height: "100vh", overflowY: "auto" },
+    sidebar: { 
+      width: "280px", 
+      background: "#000000", 
+      borderRight: "1px solid #1a1a1a", 
+      padding: "20px 0", 
+      display: "flex", 
+      flexDirection: "column", 
+      position: isMobile ? "fixed" : "fixed",
+      height: "100vh", 
+      overflowY: "auto",
+      zIndex: isMobile ? 100 : 40,
+      transform: isMobile ? (drawerOpen ? "translateX(0)" : "translateX(-100%)") : "translateX(0)",
+      transition: "transform 0.3s ease",
+      left: 0,
+      top: 0,
+    },
     sidebarHeader: { padding: "0 20px 20px 20px", borderBottom: "1px solid #1a1a1a", marginBottom: "15px" },
     sidebarTitle: { fontSize: "24px", fontFamily: "'Cormorant Garamond', serif", fontWeight: 700, color: "#c5a572", margin: "0 0 15px 0", letterSpacing: "1px" },
     sidebarSection: { padding: "0 20px", marginBottom: "20px" },
@@ -298,23 +319,26 @@ export default function Moldes() {
     sidebarItemLeft: { display: "flex", alignItems: "center", gap: "10px" },
     sidebarBtn: { background: "transparent", border: "none", color: "inherit", cursor: "pointer", padding: "4px", display: "flex", alignItems: "center" },
     
-    // Main content
-    main: { flex: 1, marginLeft: "280px", padding: "30px 40px", paddingBottom: "100px" },
-    header: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "25px" },
-    headerTitle: { fontSize: "32px", fontFamily: "'Cormorant Garamond', serif", fontWeight: 700, color: "#fff", margin: 0 },
+    main: { 
+      flex: 1, 
+      marginLeft: isMobile ? "0" : "280px", 
+      padding: isMobile ? "20px 15px" : "30px 40px", 
+      paddingBottom: "100px",
+      width: "100%",
+    },
+    header: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "25px", gap: "10px", flexWrap: "wrap" },
+    headerLeft: { display: "flex", alignItems: "center", gap: "12px", flex: 1, minWidth: 0 },
+    headerTitle: { fontSize: isMobile ? "24px" : "32px", fontFamily: "'Cormorant Garamond', serif", fontWeight: 700, color: "#fff", margin: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
     headerSubtitle: { fontSize: "14px", color: "#888", margin: "5px 0 0 0" },
     
-    // Search
     searchBox: { display: "flex", alignItems: "center", background: "#1a1a1a", border: "1px solid #2a2a2a", borderRadius: "30px", padding: "12px 20px", gap: "12px", marginBottom: "25px" },
-    searchInput: { flex: 1, background: "transparent", border: "none", outline: "none", color: "#e5e5e5", fontSize: "15px" },
+    searchInput: { flex: 1, background: "transparent", border: "none", outline: "none", color: "#e5e5e5", fontSize: "15px", minWidth: 0 },
     
-    // Buttons
     btnPrimary: { background: "linear-gradient(135deg, #c5a572 0%, #a08050 100%)", color: "#000", border: "none", padding: "10px 20px", borderRadius: "20px", fontWeight: 700, cursor: "pointer", fontSize: "13px" },
-    btnSecondary: { background: "#1a1a1a", color: "#e5e5e5", border: "1px solid #2a2a2a", padding: "10px 20px", borderRadius: "20px", cursor: "pointer", fontSize: "13px" },
+    btnSecondary: { background: "#1a1a1a", color: "#e5e5e5", border: "1px solid #2a2a2a", padding: "10px 20px", borderRadius: "20px", cursor: "pointer", fontSize: "13px", whiteSpace: "nowrap" },
     btnScan: { flex: 1, padding: "14px", borderRadius: "12px", border: "1px dashed #c5a572", background: "#0a0a0a", color: "#c5a572", fontWeight: 600, cursor: "pointer", textAlign: "center", display: "flex", justifyContent: "center", alignItems: "center", gap: "8px", fontSize: "14px" },
     
-    // Grid tipo catálogo
-    grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "20px" },
+    grid: { display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(auto-fill, minmax(180px, 1fr))", gap: isMobile ? "12px" : "20px" },
     productCard: { background: "#1a1a1a", border: "1px solid #2a2a2a", borderRadius: "12px", overflow: "hidden", cursor: "pointer", transition: "all 0.2s", position: "relative" },
     productImg: { width: "100%", aspectRatio: "1", objectFit: "cover", background: "#0a0a0a" },
     productImgPlaceholder: { width: "100%", aspectRatio: "1", background: "linear-gradient(135deg, #1a1a1a 0%, #2a2a2a 100%)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "32px", fontWeight: 700, color: "#c5a572" },
@@ -324,32 +348,26 @@ export default function Moldes() {
     productSub: { fontSize: "12px", color: "#888", marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
     deleteBtn: { position: "absolute", top: "8px", right: "8px", background: "rgba(0,0,0,0.7)", borderRadius: "50%", padding: "6px", border: "none", color: "#fff", cursor: "pointer", zIndex: 2 },
     
-    // Modal
     modalBg: { position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.85)", backdropFilter: "blur(10px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: "20px" },
     modal: { background: "#1a1a1a", padding: "25px", borderRadius: "16px", width: "100%", maxWidth: "600px", border: "1px solid #2a2a2a", maxHeight: "85vh", display: "flex", flexDirection: "column" },
     modalScroll: { overflowY: "auto", flex: 1, paddingRight: "10px" },
     closeBtn: { background: "#2a2a2a", border: "none", borderRadius: "50%", width: "36px", height: "36px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#e5e5e5" },
     
-    // Form
     label: { fontSize: "12px", color: "#888", marginBottom: "6px", display: "block", marginTop: "12px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.5px" },
     input: { width: "100%", padding: "12px", borderRadius: "8px", border: "1px solid #2a2a2a", background: "#0a0a0a", color: "#e5e5e5", boxSizing: "border-box", fontSize: "14px" },
     textarea: { width: "100%", padding: "12px", borderRadius: "8px", border: "1px solid #2a2a2a", background: "#0a0a0a", color: "#e5e5e5", boxSizing: "border-box", fontSize: "14px", minHeight: "80px", resize: "vertical" },
     row: { display: "flex", gap: "12px" },
     col: { flex: 1, minWidth: 0 },
     
-    // Batch
     batchCard: { background: "#0a0a0a", padding: "15px", borderRadius: "10px", border: "1px solid #2a2a2a", marginBottom: "12px" },
     progressBar: { width: "100%", height: "4px", background: "#2a2a2a", borderRadius: "2px", marginTop: "10px", overflow: "hidden" },
     progressFill: { height: "100%", background: "linear-gradient(135deg, #c5a572 0%, #a08050 100%)", width: `${progress}%`, transition: "width 0.3s ease" },
     
-    // FAB
     fab: { position: "fixed", bottom: "30px", right: "30px", background: "linear-gradient(135deg, #c5a572 0%, #a08050 100%)", color: "#000", width: "60px", height: "60px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 8px 25px rgba(197,165,114,0.4)", zIndex: 50, border: "none", cursor: "pointer" },
     
-    // Photo
     photoPreview: { width: "100%", maxHeight: "200px", objectFit: "cover", borderRadius: "10px", marginTop: "10px", border: "1px solid #2a2a2a" },
     btnPhoto: { background: "#0a0a0a", color: "#e5e5e5", border: "1px dashed #c5a572", padding: "12px", borderRadius: "10px", cursor: "pointer", width: "100%", marginTop: "10px", display: "flex", justifyContent: "center", alignItems: "center", gap: "8px", fontSize: "14px" },
     
-    // Read only
     readContainer: { background: "#0a0a0a", border: "1px solid #2a2a2a", borderRadius: "10px", padding: "15px", marginBottom: "12px" },
     readLabel: { fontSize: "11px", color: "#c5a572", textTransform: "uppercase", marginBottom: "6px", display: "block", fontWeight: 700, letterSpacing: "1px" },
     readValue: { fontSize: "15px", color: "#e5e5e5", whiteSpace: "pre-wrap" },
@@ -359,7 +377,14 @@ export default function Moldes() {
   const sidebar = (
     <div style={s.sidebar}>
       <div style={s.sidebarHeader}>
-        <h1 style={s.sidebarTitle}>💎 MOLDES</h1>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "15px" }}>
+          <h1 style={{ ...s.sidebarTitle, margin: 0 }}>💎 MOLDES</h1>
+          {isMobile && (
+            <button onClick={() => setDrawerOpen(false)} style={{ background: "transparent", border: "none", color: "#c5a572", cursor: "pointer", padding: "8px" }}>
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
         <button onClick={openNewModal} style={{ ...s.btnPrimary, width: "100%", marginBottom: "8px" }}>
           <Plus className="w-4 h-4 inline mr-2" />Nuevo molde
         </button>
@@ -430,14 +455,49 @@ export default function Moldes() {
       <div style={s.layout}>
         {sidebar}
 
+        {/* Overlay en móvil cuando el drawer está abierto */}
+        {isMobile && drawerOpen && (
+          <div 
+            style={{ 
+              position: "fixed", 
+              inset: 0, 
+              background: "rgba(0,0,0,0.5)", 
+              zIndex: 90,
+            }}
+            onClick={() => setDrawerOpen(false)}
+          />
+        )}
+
         <div style={s.main}>
           {/* Header */}
           <div style={s.header}>
-            <div>
-              <h1 style={s.headerTitle}>{selectedLib ? selectedLib.nombre : "Catálogo de Moldes"}</h1>
-              <p style={s.headerSubtitle}>{selectedLib ? `${filteredMolds.length} moldes en esta colección` : "Selecciona una colección del sidebar"}</p>
+            <div style={s.headerLeft}>
+              {isMobile && (
+                <button 
+                  onClick={() => setDrawerOpen(true)} 
+                  style={{ 
+                    background: "#1a1a1a", 
+                    border: "1px solid #2a2a2a", 
+                    borderRadius: "8px", 
+                    width: "40px", 
+                    height: "40px", 
+                    display: "flex", 
+                    alignItems: "center", 
+                    justifyContent: "center", 
+                    cursor: "pointer",
+                    color: "#c5a572",
+                    flexShrink: 0,
+                  }}
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+              )}
+              <div style={{ minWidth: 0 }}>
+                <h1 style={s.headerTitle}>{selectedLib ? selectedLib.nombre : "Catálogo de Moldes"}</h1>
+                <p style={s.headerSubtitle}>{selectedLib ? `${filteredMolds.length} moldes` : "Selecciona una colección"}</p>
+              </div>
             </div>
-            {selectedLib && (
+            {selectedLib && !isMobile && (
               <div style={{ display: "flex", gap: "10px" }}>
                 <button style={s.btnSecondary} onClick={shareCatalog}>🔗 Compartir</button>
                 <button style={s.btnSecondary} onClick={() => window.print()}><FileText className="inline w-4 h-4 mr-1.5" />PDF</button>
@@ -447,10 +507,10 @@ export default function Moldes() {
 
           {/* Search */}
           <div style={s.searchBox}>
-            <Search className="w-5 h-5" style={{ color: "#888" }} />
+            <Search className="w-5 h-5" style={{ color: "#888", flexShrink: 0 }} />
             <input style={s.searchInput} placeholder="Buscar por nombre, número o descripción..." value={search} onChange={(e) => setSearch(e.target.value)} />
             {search && (
-              <button onClick={() => setSearch("")} style={{ background: "transparent", border: "none", color: "#888", cursor: "pointer" }}>
+              <button onClick={() => setSearch("")} style={{ background: "transparent", border: "none", color: "#888", cursor: "pointer", flexShrink: 0 }}>
                 <X className="w-4 h-4" />
               </button>
             )}
@@ -522,7 +582,7 @@ export default function Moldes() {
             <div style={{ textAlign: "center", padding: "60px 20px" }}>
               <FolderOpen className="w-20 h-20 mx-auto mb-4" style={{ color: "#c5a572", opacity: 0.5 }} />
               <h2 style={{ fontSize: "24px", color: "#fff", marginBottom: "10px", fontFamily: "'Cormorant Garamond', serif" }}>Selecciona una colección</h2>
-              <p style={{ color: "#888", fontSize: "14px", marginBottom: "30px" }}>Elige una colección del sidebar o crea una nueva</p>
+              <p style={{ color: "#888", fontSize: "14px", marginBottom: "30px" }}>Abre el menú ☰ y elige una colección</p>
               <button onClick={() => setShowNewLib(true)} style={s.btnPrimary}>
                 <Plus className="inline w-4 h-4 mr-2" />Nueva colección
               </button>
