@@ -37,3 +37,8 @@ admin, ventas (staff: see money), trabajador (no money).
 - Frontend: /catalogo (CatalogoPublico, forced dark, right-click/drag protection), components/catalog/{PublicMoldModal,QuoteForm}.jsx, /solicitudes page + nav item, toggle in MoldeForm, sidebar public counter + share links (general and per collection), "Público" badge on cards.
 - Preview: 4 sample molds published, Mi negocio phone set to 502 55512345, TEST_Cliente requests.
 - Pending: testing_agent run; confirmation email to client not implemented.
+
+## 2026-12-02 — Proformas de Importación
+- New: backend/routes_proformas.py (POST/GET list/GET id + GET /siguiente; PROF-YYYY-NNN via db.counters; totals computed server-side; admin/ventas), frontend/src/pages/ProformaImportacion.jsx, frontend/src/lib/proformaPdf.js (jspdf + autotable, logo.svg→PNG).
+- One-line registrations: server.py router, App.js route /proformas, nav.js "Proformas".
+- PDF saves proforma first (once per unchanged form). Pending: list/reopen past proformas UI.
