@@ -31,7 +31,7 @@ JWT_EXP_HOURS = 24 * 7
 
 # 1. AGREGAMOS "Entregado" AL FINAL DE LAS ETAPAS
 STAGES = ["Ventas", "Diseño 3D", "Ceras", "Inyección", "Vulcanizado", "Casting",
-          "Fabricación", "Grabado Láser", "Reparaciones", "Importación de máquinas", "Terminado", "Entregado"]
+ORDER_TYPES = ["Fabricación", "Diseño con molde", "Diseño solo cera", "STL", "Reparación", "Grabado", "Importación de máquinas", "Otro"]
           
 ORDER_TYPES = ["Diseño", "Fabricación", "Reparación", "Grabado", "Importación de máquinas", "Otro"]
 LEGACY_STAGES = {"3D": "Diseño 3D", "Láser": "Grabado Láser"}
