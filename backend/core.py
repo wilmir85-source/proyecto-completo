@@ -29,11 +29,10 @@ JWT_SECRET = os.environ["JWT_SECRET"]
 JWT_ALGO = "HS256"
 JWT_EXP_HOURS = 24 * 7
 
-# 1. AGREGAMOS "Entregado" AL FINAL DE LAS ETAPAS
-STAGES = ["Ventas", "Diseño 3D", "Ceras", "Inyección", "Vulcanizado", "Casting",
+# 1. CORREGIDO: Agregamos el corchete de cierre que faltaba y las etapas finales
+STAGES = ["Ventas", "Diseño 3D", "Ceras", "Inyección", "Vulcanizado", "Casting", "Terminado", "Entregado"]
 ORDER_TYPES = ["Fabricación", "Diseño con molde", "Diseño solo cera", "STL", "Reparación", "Grabado", "Importación de máquinas", "Otro"]
           
-ORDER_TYPES = ["Diseño", "Fabricación", "Reparación", "Grabado", "Importación de máquinas", "Otro"]
 LEGACY_STAGES = {"3D": "Diseño 3D", "Láser": "Grabado Láser"}
 ROLES = ["admin", "ventas", "trabajador"]
 STAFF_ROLES = ("admin", "ventas")
