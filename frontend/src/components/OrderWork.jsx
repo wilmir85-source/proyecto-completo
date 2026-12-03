@@ -15,12 +15,17 @@ const Label = ({ children }) => (
 );
 
 const IMPORT_STAGES = ["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"];
-const DIGITAL_TYPES = ["Diseño", "Molde", "Diseño 3D"];
-const isDigitalType = (t) => DIGITAL_TYPES.includes(t);
-
 const CIERRE = ["Terminado", "Entregado"];
 
-// ✅ RUTAS CORREGIDAS según lo que me explicaste
+// ✅ MOTIVOS PREDEFINIDOS DE PAUSA
+const MOTIVOS_PAUSA = [
+  "Falta material/insumo",
+  "Fundición fallida",
+  "Esperando aprobación del cliente",
+  "Pieza dañada en proceso",
+  "Otro"
+];
+
 export const buildRoute = (tipo, esCastable, subTipo3d) => {
   if (tipo === "Importación de máquinas") return [...IMPORT_STAGES];
   
@@ -63,7 +68,6 @@ const parseRouteNota = (notas = "") => {
   return stages.length >= 2 ? stages : null;
 };
 
-// ✅ Ahora considera sub_tipo_3d
 export const getOrderRoute = (order) => {
   if (order.tipo === "Importación de máquinas") return [...IMPORT_STAGES];
   if (Array.isArray(order.ruta) && order.ruta.length >= 2) return order.ruta;
@@ -86,7 +90,12 @@ const getNextStage = (order, route) => {
   return next === "Entregado" ? null : next;
 };
 
-// ✅ Origen de repetición corregido para nuevos subtipos
+const getPreviousStage = (order, route) => {
+  const i = route.indexOf(order.stage);
+  if (i <= 0) return null;
+  return route[i - 1];
+};
+
 const getRepeatOrigin = (order, route) => {
   if (route.includes("Inyección")) return "Inyección";
   if (route.includes("Diseño 3D")) {
@@ -145,11 +154,13 @@ const StageChain = ({ order, isImport, route }) => {
   );
 };
 
+// ✅ DIÁLOGO DE PAUSA CON MOTIVOS PREDEFINIDOS
 const MotivoDialog = ({ kind, order, fixedTarget, busy, onClose, onConfirm }) => {
   const [motivo, setMotivo] = useState("");
+  const [motivoPredefinido, setMotivoPredefinido] = useState("");
   const isPausa = kind === "pausar";
 
-  useEffect(() => { setMotivo(""); }, [kind, fixedTarget]);
+  useEffect(() => { setMotivo(""); setMotivoPredefinido(""); }, [kind, fixedTarget]);
   useEffect(() => {
     const h = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", h);
@@ -157,7 +168,7 @@ const MotivoDialog = ({ kind, order, fixedTarget, busy, onClose, onConfirm }) =>
   }, [onClose]);
 
   const confirmar = () => {
-    const m = motivo.trim();
+    const m = motivoPredefinido ? `${motivoPredefinido}${motivo ? `: ${motivo}` : ""}` : motivo.trim();
     if (!m || busy) return;
     onConfirm(m, fixedTarget);
   };
@@ -173,7 +184,7 @@ const MotivoDialog = ({ kind, order, fixedTarget, busy, onClose, onConfirm }) =>
       data-testid="motivo-dialog"
     >
       <div role="dialog" aria-modal="true" aria-label={isPausa ? "Pausar trabajo" : "Repetir trabajo"}
-        className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-5 shadow-2xl">
+        className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-5 shadow-2xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-start gap-3 mb-4">
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isPausa ? "bg-amber-950/60 text-amber-400" : "bg-red-950/60 text-red-400"}`}>
             {isPausa ? <PauseCircle className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
@@ -192,10 +203,30 @@ const MotivoDialog = ({ kind, order, fixedTarget, busy, onClose, onConfirm }) =>
         </div>
 
         <Label>{isPausa ? "Motivo de la pausa" : "¿Qué pasó con la pieza?"}</Label>
+        
+        {isPausa && (
+          <div className="space-y-2 mb-3">
+            {MOTIVOS_PAUSA.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMotivoPredefinido(m)}
+                className={`w-full text-left px-3 py-2 rounded-lg border transition text-sm ${
+                  motivoPredefinido === m
+                    ? "bg-amber-900/30 border-amber-700 text-amber-300"
+                    : "bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-amber-700/50"
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        )}
+
         <textarea
           autoFocus rows={3} value={motivo} onChange={(e) => setMotivo(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) confirmar(); }}
-          placeholder={isPausa ? "Ej. Falta piedra de 2 mm, esperando oro…" : "Ej. Se arruinó al pulir, falló la fundición…"}
+          placeholder={isPausa ? "Detalles adicionales (opcional)…" : "Ej. Se arruinó al pulir, falló la fundición…"}
           className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 resize-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#c5a572]"
         />
 
@@ -214,7 +245,7 @@ const MotivoDialog = ({ kind, order, fixedTarget, busy, onClose, onConfirm }) =>
             className="flex-1 py-2.5 rounded-xl border border-zinc-800 text-zinc-300 font-bold hover:bg-zinc-800/60 transition-all">
             Cancelar
           </button>
-          <button type="button" onClick={confirmar} disabled={!motivo.trim() || busy} data-testid="motivo-confirm"
+          <button type="button" onClick={confirmar} disabled={(!motivo.trim() && !motivoPredefinido) || busy} data-testid="motivo-confirm"
             className={`flex-1 py-2.5 rounded-xl text-white font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${isPausa ? "bg-amber-600 hover:bg-amber-500" : "bg-red-600 hover:bg-red-500"}`}>
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
             {isPausa ? "Pausar pedido" : `Enviar a ${fixedTarget}`}
@@ -253,9 +284,24 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
     }
   };
 
+  // ✅ REABRIR PEDIDO (solo Admin/Ventas)
+  const reabrirPedido = async () => {
+    if (!confirm("¿Seguro que deseas reabrir este pedido? Volverá a Ventas y se reiniciará el proceso.")) return;
+    setBusy(true);
+    try {
+      await api.post(`/orders/${order.id}/reabrir`);
+      toast.success("Pedido reabierto y enviado a Ventas");
+      onChange?.();
+    } catch (e) {
+      toast.error(apiError(e));
+    }
+    setBusy(false);
+  };
+
   const isImport = order.tipo === "Importación de máquinas";
   const route = useMemo(() => getOrderRoute(order), [order.tipo, order.es_castable, order.sub_tipo_3d, order.notas, order.ruta]);
   const nextStage = isImport ? null : getNextStage(order, route);
+  const previousStage = isImport ? null : getPreviousStage(order, route);
   const repeatOrigin = useMemo(() => getRepeatOrigin(order, route), [order, route]);
   const pause = useMemo(() => getPauseInfo(order.notas || ""), [order.notas]);
   const closed = order.stage === "Entregado";
@@ -283,7 +329,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
   const reanudar = () =>
     patch({ notas: appendNota(orderRef.current.notas, `[REANUDADO en ${orderRef.current.stage}]`) }, "Trabajo reanudado");
 
-  // ✅ Ahora pasa sub_tipo_3d al buildRoute
   const changeTipo = (tipo) => {
     const r = buildRoute(tipo, !!orderRef.current.es_castable, orderRef.current.sub_tipo_3d);
     patch({ tipo, notas: upsertRouteNota(orderRef.current.notas, r) }, `Tipo: ${tipo} · ruta actualizada`);
@@ -345,6 +390,22 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
             data-testid="btn-advance">
             {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5" />}
             ✅ Listo: Enviar a {nextStage}
+          </button>
+        </div>
+      )}
+
+      {/* ✅ BOTÓN REGRESAR A DEPTO ANTERIOR (solo trabajadores, no en Terminado/Entregado) */}
+      {!staff && !isImport && !closed && previousStage && previousStage !== "Ventas" && (
+        <div className="col-span-2 mt-1">
+          <button type="button" disabled={busy || pause.paused}
+            onClick={() => {
+              if (confirm(`¿Regresar a ${previousStage}? El progreso se reiniciará.`)) {
+                patch({ stage: previousStage, progreso: 0, notas: appendNota(orderRef.current.notas, `[REGRESAR]: Regresó a ${previousStage}`) }, `Regresado a ${previousStage}`);
+              }
+            }}
+            className="w-full bg-orange-900/40 border border-orange-800 text-orange-300 font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 transition-all hover:bg-orange-900/60 disabled:opacity-40"
+            data-testid="btn-regresar">
+            <RotateCcw className="w-4 h-4" /> Regresar a {previousStage}
           </button>
         </div>
       )}
@@ -494,6 +555,20 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
             {busy && <Loader2 className="w-5 h-5 animate-spin" />}
             Cerrar Orden y Entregar
           </button>
+        </div>
+      )}
+
+      {/* ✅ BOTÓN REABRIR PEDIDO (solo Admin/Ventas, solo si está Entregado) */}
+      {staff && closed && (
+        <div className="col-span-2 mt-4">
+          <button type="button" disabled={busy}
+            onClick={reabrirPedido}
+            className="w-full bg-gradient-to-r from-amber-600 to-amber-500 text-black font-bold py-3 rounded-xl shadow-lg disabled:opacity-40 flex items-center justify-center gap-2"
+            data-testid="btn-reabrir-order">
+            {busy && <Loader2 className="w-5 h-5 animate-spin" />}
+            🔄 Reabrir Pedido (Volver a Ventas)
+          </button>
+          <p className="text-[10px] text-zinc-500 text-center mt-1">Solo Admin/Ventas pueden reabrir pedidos entregados</p>
         </div>
       )}
 
