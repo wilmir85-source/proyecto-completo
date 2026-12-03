@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 from typing import List, Optional
+from pymongo import ReturnDocument
 from core import db, new_id, now_iso, current_user, require_roles
 
 router = APIRouter(prefix="/api")
@@ -29,14 +30,16 @@ async def list_proformas(user=Depends(STAFF)):
 
 @router.post("/proformas")
 async def create_proforma(payload: ProformaIn, user=Depends(STAFF)):
+    # Crear o incrementar el contador de folio
     counter = await db.counters.find_one_and_update(
         {"_id": "proforma_folio"},
         {"$inc": {"seq": 1}},
         upsert=True,
-        return_document=True
+        return_document=ReturnDocument.AFTER  # ✅ FIX: devuelve el doc actualizado
     )
     folio = f"PROF-{counter['seq']:04d}"
     
+    # Calcular totales
     total = sum(item.precio_q for item in payload.items)
     anticipo = total * 0.5
     saldo = total - anticipo
@@ -44,8 +47,8 @@ async def create_proforma(payload: ProformaIn, user=Depends(STAFF)):
     proforma = {
         "id": new_id(),
         "folio": folio,
-        "cliente": payload.cliente.dict(),
-        "items": [item.dict() for item in payload.items],
+        "cliente": payload.cliente.model_dump(),  # ✅ FIX: model_dump() en Pydantic v2
+        "items": [item.model_dump() for item in payload.items],  # ✅ FIX
         "total_general": total,
         "anticipo_50": anticipo,
         "saldo_pagar": saldo,
