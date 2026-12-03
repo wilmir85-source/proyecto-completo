@@ -3,10 +3,10 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, Image as ImageIcon, Camera, X, Route } from "lucide-react";
+import { Plus, Image as ImageIcon, Camera, X, Route, AlertCircle } from "lucide-react";
 import { uploadOrderPhotos } from "@/components/OrderPhotos";
 import { toast } from "sonner";
-import { STAGES, ORDER_TYPES, toISO, apiError } from "@/lib/stages";
+import { STAGES, ORDER_TYPES, SUBTIPOS_DISENO, toISO, apiError } from "@/lib/stages";
 import { buildRoute, upsertRouteNota } from "@/components/OrderWork";
 import { SimpleSelect, UserSelect } from "@/components/Selects";
 
@@ -24,13 +24,17 @@ const EMPTY = {
   peso_metal: "", 
   piedra: "", 
   tipo: "Fabricación",
+  sub_tipo_3d: "", // ✅ NUEVO
   es_castable: false
 };
 
 const inp = "bg-zinc-900 border-zinc-800";
 const photoBtn = "flex items-center justify-center gap-2 min-h-[52px] text-sm font-medium text-zinc-300 border border-dashed border-white/15 rounded-xl px-3 cursor-pointer hover:border-[#c5a572]/50 hover:text-amber-400 active:scale-[0.98] transition-all";
 
-const CASTABLE_TYPES = ["Ceras", "Inyección", "Vulcanizado", "Diseño 3D", "Diseño", "Molde", "Fabricación"];
+// ✅ Tipos que requieren campos de joyería (metal, peso, piedra)
+const TIPOS_JOYERIA = ["Fabricación", "Diseño con molde"];
+// ✅ Subtipos de 3D que requieren campos de joyería
+const SUBTIPOS_JOYERIA = ["resina_castable"];
 
 export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
   const [open, setOpen] = useState(false);
@@ -57,12 +61,30 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
     setForm((f) => ({ ...f, cliente: name, telefono_cliente: c?.telefono || f.telefono_cliente }));
   };
 
+  // ✅ Calcular ruta en vivo
   const rutaPreview = useMemo(() => {
-    return buildRoute(form.tipo, form.es_castable);
-  }, [form.tipo, form.es_castable]);
+    return buildRoute(form.tipo, form.es_castable, form.sub_tipo_3d || undefined);
+  }, [form.tipo, form.es_castable, form.sub_tipo_3d]);
+
+  // ✅ Determinar si debe mostrar campos de joyería
+  const mostrarCamposJoyeria = useMemo(() => {
+    if (form.tipo === "Fabricación") return true;
+    if (form.tipo === "Diseño con molde") {
+      return SUBTIPOS_JOYERIA.includes(form.sub_tipo_3d);
+    }
+    return false;
+  }, [form.tipo, form.sub_tipo_3d]);
+
+  // ✅ Determinar si debe mostrar selector de subtipo
+  const mostrarSubtipo = form.tipo === "Diseño con molde";
+
+  // ✅ Validación: si es "Diseño con molde", sub_tipo_3d es obligatorio
+  const subtipoRequerido = mostrarSubtipo && !form.sub_tipo_3d;
 
   const create = async () => {
     if (!form.cliente || !form.descripcion) return toast.error("Completa cliente y descripción");
+    if (subtipoRequerido) return toast.error("Selecciona qué se entrega al cliente (Solo cera / Con molde / Resina)");
+    
     const anticipo = parseFloat(form.anticipo) || 0;
     const precio = parseFloat(form.precio) || 0;
     if (anticipo > 0 && precio <= 0) return toast.error("Pon el precio total para registrar un anticipo");
@@ -82,6 +104,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
         asignado_a: form.asignado_a || null, 
         cliente_id: match?.id || null,
         es_castable: form.es_castable,
+        sub_tipo_3d: form.sub_tipo_3d || undefined, // ✅ NUEVO
         notas: notasConRuta,
       });
       
@@ -99,8 +122,6 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
     setSaving(false);
   };
 
-  const showCastable = CASTABLE_TYPES.includes(form.tipo);
-
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) onClosed?.(); }}>
       <DialogTrigger asChild>
@@ -114,6 +135,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
         </DialogHeader>
         
         <div className="space-y-3 mt-2">
+          {/* DATOS BÁSICOS (siempre visibles) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input placeholder="Cliente" list="clients-datalist" value={form.cliente} onChange={pickClient} className={inp} data-testid="input-order-cliente" />
             <datalist id="clients-datalist">{clients.map((c) => <option key={c.id} value={c.nombre} />)}</datalist>
@@ -122,27 +144,45 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
           
           <Input placeholder="Descripción (anillo oro 18k, grabado, etc.)" value={form.descripcion} onChange={set("descripcion")} className={inp} data-testid="input-order-descripcion" />
           
+          {/* SELECTORES DE TIPO */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <SimpleSelect value={form.stage} onChange={set("stage")} options={STAGES} testid="select-order-stage" />
             <SimpleSelect value={form.tipo} onChange={set("tipo")} options={ORDER_TYPES} testid="select-order-tipo" />
           </div>
 
-          {showCastable && (
-            <div className="flex items-center gap-3 p-3 bg-zinc-900/50 border border-[#c5a572]/30 rounded-xl">
-              <input 
-                type="checkbox" 
-                id="castable-check"
-                checked={form.es_castable} 
-                onChange={(e) => setForm((f) => ({ ...f, es_castable: e.target.checked }))}
-                className="w-5 h-5 accent-[#c5a572] rounded border-zinc-800"
-              />
-              <label htmlFor="castable-check" className="flex-1 cursor-pointer">
-                <div className="text-sm font-medium text-zinc-200">¿Es Castable? (Fundición)</div>
-                <div className="text-xs text-zinc-500">Requiere fundición en Casting</div>
-              </label>
+          {/* ✅ NUEVO: Selector de subtipo (solo aparece si es "Diseño con molde") */}
+          {mostrarSubtipo && (
+            <div className="bg-zinc-900/50 border border-[#c5a572]/30 rounded-xl p-3 space-y-2">
+              <div className="text-xs uppercase tracking-widest text-[#c5a572] font-bold flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5" />
+                ¿Qué se entrega al cliente? (obligatorio)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {SUBTIPOS_DISENO.map((st) => (
+                  <button
+                    key={st.value}
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, sub_tipo_3d: st.value }))}
+                    className={`text-left px-3 py-2.5 rounded-lg border-2 transition text-xs ${
+                      form.sub_tipo_3d === st.value
+                        ? "bg-[#c5a572] text-black border-[#c5a572] font-bold"
+                        : "bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-[#c5a572]/50"
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+              {subtipoRequerido && (
+                <p className="text-[10px] text-amber-400 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  Las medidas del diseño dependen de esta selección
+                </p>
+              )}
             </div>
           )}
 
+          {/* RUTA DEL PEDIDO (siempre visible, se actualiza en vivo) */}
           <div className="p-3 bg-zinc-900/30 border border-[#c5a572]/20 rounded-xl">
             <div className="flex items-center gap-2 mb-2">
               <Route className="w-4 h-4 text-[#c5a572]" />
@@ -160,17 +200,31 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
             </div>
           </div>
 
+          {/* ✅ CAMPOS DE JOYERÍA (solo si aplica) */}
+          {mostrarCamposJoyeria && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-zinc-900/30 border border-[#c5a572]/20 rounded-xl p-3">
+              <div>
+                <div className="text-xs uppercase tracking-widest text-zinc-400 mb-1">Metal</div>
+                <Input placeholder="oro 18k..." value={form.metal} onChange={set("metal")} className={inp} data-testid="input-order-metal" />
+              </div>
+              <div>
+                <div className="text-xs uppercase tracking-widest text-zinc-400 mb-1">Peso metal (g)</div>
+                <Input type="number" step="0.01" placeholder="Peso" value={form.peso_metal} onChange={set("peso_metal")} className={inp} data-testid="input-order-peso" />
+              </div>
+              <div>
+                <div className="text-xs uppercase tracking-widest text-zinc-400 mb-1">Tipo de piedra</div>
+                <Input placeholder="piedra" value={form.piedra} onChange={set("piedra")} className={inp} data-testid="input-order-piedra" />
+              </div>
+            </div>
+          )}
+
+          {/* PRECIO Y ANTICIPO (siempre visibles) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input type="number" placeholder="Precio total" value={form.precio} onChange={set("precio")} className={inp} data-testid="input-order-precio" />
             <Input type="number" placeholder="Anticipo" value={form.anticipo} onChange={set("anticipo")} className={inp} data-testid="input-order-anticipo" />
           </div>
           
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Input placeholder="Metal (oro 18k...)" value={form.metal} onChange={set("metal")} className={inp} data-testid="input-order-metal" />
-            <Input type="number" step="0.01" placeholder="Peso metal (g)" value={form.peso_metal} onChange={set("peso_metal")} className={inp} data-testid="input-order-peso" />
-            <Input placeholder="Tipo de piedra" value={form.piedra} onChange={set("piedra")} className={inp} data-testid="input-order-piedra" />
-          </div>
-          
+          {/* FECHA Y ASIGNACIÓN (siempre visibles) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="text-xs uppercase tracking-widest text-zinc-400">
               Fecha de entrega estimada
@@ -184,6 +238,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
           
           <Input placeholder="Notas (opcional)" value={form.notas} onChange={set("notas")} className={inp} data-testid="input-order-notas" />
           
+          {/* FOTOS (siempre visibles) */}
           <div className="space-y-2">
             <div className="text-xs uppercase tracking-widest text-zinc-400">
               Fotos de la joya {photos.length > 0 && `(${photos.length})`}
@@ -213,7 +268,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
             )}
           </div>
           
-          <Button onClick={create} disabled={saving} className="w-full bg-amber-600 hover:bg-[#c5a572] text-black" data-testid="btn-create-order">
+          <Button onClick={create} disabled={saving || subtipoRequerido} className="w-full bg-amber-600 hover:bg-[#c5a572] text-black" data-testid="btn-create-order">
             {saving ? (photos.length ? "Guardando y subiendo fotos..." : "Guardando...") : "Crear pedido"}
           </Button>
         </div>
