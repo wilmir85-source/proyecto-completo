@@ -14,6 +14,14 @@ export const ORDER_TYPES = [
   "Otro"
 ];
 
+// ✅ NUEVO: Sub-opciones para "Diseño con molde"
+export const SUBTIPOS_DISENO = [
+  { value: "solo_cera", label: "Solo cera (Termina en Inyección)" },
+  { value: "con_molde", label: "Con todo y molde (Termina en Inyección)" },
+  { value: "resina_estandar", label: "Resina estándar (Solo impresión)" },
+  { value: "resina_castable", label: "Resina castable (Va a Casting/Fundición)" }
+];
+
 export const DEPARTMENTS = STAGES.filter((s) => s !== "Terminado" && s !== "Entregado");
 
 export const STAGE_HEX = {
