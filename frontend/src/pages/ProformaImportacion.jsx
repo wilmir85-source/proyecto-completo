@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { Plus, Trash2, Eye, FileText, Package, Globe } from "lucide-react";
 import jsPDF from "jspdf";
-import "jspdf-autotable";
+import autoTable from "jspdf-autotable";  // ✅ FIX: import correcto
 
 export default function ProformaImportacion() {
   const [cliente, setCliente] = useState({ nombre: "", telefono: "", direccion: "" });
@@ -61,7 +61,8 @@ export default function ProformaImportacion() {
       `Q${(parseFloat(item.precio_q) || 0).toLocaleString("es", {minimumFractionDigits: 2})}`
     ]);
 
-    doc.autoTable({
+    // ✅ FIX: usar autoTable(doc, {...}) en lugar de doc.autoTable({...})
+    autoTable(doc, {
       startY: 60,
       head: [["#", "Máquina", "Descripción", "Tipo", "Entrega", "Precio"]],
       body: tableData,
@@ -105,7 +106,8 @@ export default function ProformaImportacion() {
       toast.success("Proforma guardada");
       setCliente({ nombre: "", telefono: "", direccion: "" });
       setItems([]);
-    } catch {
+    } catch (e) {
+      console.error("Error guardando proforma:", e);
       toast.error("Error al guardar");
     }
     setSaving(false);
