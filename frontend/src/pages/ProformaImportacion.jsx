@@ -3,7 +3,9 @@ import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { Plus, Trash2, Eye, FileText, Package, Globe } from "lucide-react";
 import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";  // ✅ FIX: import correcto
+import autoTable from "jspdf-autotable";
+
+const LOGO_PATH = "/logo.png"; // ✅ Tu logo real
 
 export default function ProformaImportacion() {
   const [cliente, setCliente] = useState({ nombre: "", telefono: "", direccion: "" });
@@ -30,27 +32,43 @@ export default function ProformaImportacion() {
   const anticipo = total * 0.5;
   const saldo = total - anticipo;
 
-  const generatePDF = () => {
+  const loadLogo = () => new Promise((resolve) => {
+    fetch(LOGO_PATH)
+      .then((r) => r.blob())
+      .then((blob) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      })
+      .catch(() => resolve(null));
+  });
+
+  const generatePDF = async () => {
     if (!cliente.nombre) return toast.error("Ingresa el nombre del cliente");
     if (items.length === 0) return toast.error("Agrega al menos una máquina");
 
     const doc = new jsPDF();
-    
-    // Encabezado
+    const logo = await loadLogo();
+
+    // Encabezado con LOGO
+    if (logo) {
+      try { doc.addImage(logo, "PNG", 14, 12, 22, 22); } catch {}
+    }
     doc.setFontSize(20);
-    doc.setTextColor(197, 165, 114); // Dorado
-    doc.text("MUNDO DE JOYAS", 14, 20);
+    doc.setTextColor(197, 165, 114);
+    doc.text("MUNDO DE JOYAS", logo ? 40 : 14, 22);
     doc.setFontSize(10);
     doc.setTextColor(100);
-    doc.text("Proforma de Importación", 14, 26);
-    
+    doc.text("Proforma de Importación", logo ? 40 : 14, 28);
+
     // Datos del cliente
     doc.setFontSize(11);
     doc.setTextColor(0);
-    doc.text(`Cliente: ${cliente.nombre}`, 14, 40);
-    doc.text(`Teléfono: ${cliente.telefono || "-"}`, 14, 46);
-    doc.text(`Dirección: ${cliente.direccion || "-"}`, 14, 52);
-    
+    doc.text(`Cliente: ${cliente.nombre}`, 14, 42);
+    doc.text(`Teléfono: ${cliente.telefono || "-"}`, 14, 48);
+    doc.text(`Dirección: ${cliente.direccion || "-"}`, 14, 54);
+
     // Tabla de máquinas
     const tableData = items.map((item, idx) => [
       idx + 1,
@@ -61,9 +79,8 @@ export default function ProformaImportacion() {
       `Q${(parseFloat(item.precio_q) || 0).toLocaleString("es", {minimumFractionDigits: 2})}`
     ]);
 
-    // ✅ FIX: usar autoTable(doc, {...}) en lugar de doc.autoTable({...})
     autoTable(doc, {
-      startY: 60,
+      startY: 62,
       head: [["#", "Máquina", "Descripción", "Tipo", "Entrega", "Precio"]],
       body: tableData,
       theme: "grid",
@@ -114,9 +131,9 @@ export default function ProformaImportacion() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 p-4 md:p-8 pb-32">
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 p-4 md:p-8 pb-32 md:pb-8">
       <div className="max-w-4xl mx-auto">
-        <h1 className="text-3xl font-bold mb-6" style={{ color: "var(--m-gold, #c5a572)" }}>
+        <h1 className="text-2xl md:text-3xl font-bold mb-6" style={{ color: "var(--m-gold, #c5a572)" }}>
           💎 Proformas de Importación
         </h1>
 
@@ -147,11 +164,11 @@ export default function ProformaImportacion() {
 
         {/* Máquinas */}
         <div className="space-y-4 mb-6">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm uppercase tracking-widest text-zinc-400 font-bold">Máquinas</h2>
             <button
               onClick={addItem}
-              className="flex items-center gap-2 px-4 py-2 border-2 border-dashed border-[#c5a572]/50 rounded-xl text-[#c5a572] hover:bg-[#c5a572]/10 transition"
+              className="flex items-center gap-2 px-4 py-2 border-2 border-dashed border-[#c5a572]/50 rounded-xl text-[#c5a572] hover:bg-[#c5a572]/10 transition shrink-0"
             >
               <Plus className="w-4 h-4" /> Agregar máquina
             </button>
@@ -256,7 +273,7 @@ export default function ProformaImportacion() {
         </div>
 
         {/* Botones */}
-        <div className="flex flex-col md:flex-row gap-3 sticky bottom-4">
+        <div className="flex flex-col md:flex-row gap-3">
           <button
             onClick={generatePDF}
             className="flex-1 flex items-center justify-center gap-2 py-4 rounded-xl border-2 border-[#c5a572]/50 text-[#c5a572] hover:bg-[#c5a572]/10 transition font-medium"
