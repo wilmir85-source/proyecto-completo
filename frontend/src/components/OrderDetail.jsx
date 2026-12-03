@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { MoneyGate } from "@/lib/permissions";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog";
-import { money, fmtDate } from "@/lib/stages";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { money, fmtDate, SUBTIPOS_DISENO } from "@/lib/stages";
 import { useAuth } from "@/context/AuthContext";
 import { OrderPhotos } from "@/components/OrderPhotos";
 import { OrderWork } from "@/components/OrderWork";
@@ -12,10 +12,17 @@ import { ShareButton } from "@/components/ShareButton";
 import { DueBadge, StageBadge } from "@/components/Badges";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { Trash2, CheckCircle2, X } from "lucide-react";
+import { Trash2, CheckCircle2, RotateCcw, ShieldAlert, ShieldCheck, Loader2 } from "lucide-react";
+import { useState } from "react";
 
-// Separador elegante (hilo de oro)
 const Section = ({ children }) => <div className="border-t border-[#c5a572]/20 pt-4 mt-2">{children}</div>;
+
+// ✅ Helper para mostrar el subtipo en texto legible
+const getSubtipoLabel = (subTipo) => {
+  if (!subTipo) return null;
+  const encontrado = SUBTIPOS_DISENO?.find((s) => s.value === subTipo);
+  return encontrado ? encontrado.label : subTipo;
+};
 
 export const OrderDetail = ({ order: current, users = [], onClose, onChange }) => {
   const { user } = useAuth();
@@ -24,6 +31,54 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
   const order = current || last.current;
   const staff = ["admin", "ventas"].includes(user?.role);
   const canEdit = !!order && (staff || order.asignado_a === user?.id || order.stage === user?.departamento);
+  const [busy, setBusy] = useState(false);
+
+  // ✅ REABRIR PEDIDO (solo Admin/Ventas, solo si está Entregado)
+  const reabrirPedido = async () => {
+    if (!confirm("¿Seguro que deseas reabrir este pedido? Volverá a Ventas y se reiniciará el proceso.")) return;
+    setBusy(true);
+    try {
+      await api.post(`/orders/${order.id}/reabrir`);
+      toast.success("Pedido reabierto y enviado a Ventas");
+      onChange?.();
+      onClose?.();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Error al reabrir");
+    }
+    setBusy(false);
+  };
+
+  // ✅ MARCAR COMO ENTREGADO (solo Admin/Ventas)
+  const marcarEntregado = async () => {
+    if (!confirm("¿Confirmas que el cliente ya recibió el pedido y se cerró la cuenta?")) return;
+    setBusy(true);
+    try {
+      await api.patch(`/orders/${order.id}`, { stage: "Entregado" });
+      toast.success("¡Pedido entregado con éxito!");
+      onChange?.();
+      onClose?.();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Error al marcar como entregado");
+    }
+    setBusy(false);
+  };
+
+  // ✅ ARCHIVAR/CANCELAR (solo Admin/Ventas)
+  const archivarPedido = async () => {
+    if (!confirm("¿Estás seguro de eliminar/cancelar este pedido? Se moverá al Historial.")) return;
+    setBusy(true);
+    try {
+      await api.delete(`/orders/${order.id}`);
+      toast.success("Pedido archivado");
+      onChange?.();
+      onClose?.();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Error al archivar");
+    }
+    setBusy(false);
+  };
+
+  const isEntregado = order?.stage === "Entregado";
 
   return (
     <Dialog open={!!current} onOpenChange={(o) => !o && onClose()}>
@@ -34,21 +89,39 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
               <DialogTitle className="font-display text-2xl text-gold-gradient pr-8">{order.cliente}</DialogTitle>
             </DialogHeader>
 
-            {/* FOLIO ESTILO SELLO DE LUJO */}
             <div className="inline-block text-xs font-mono font-bold text-[#c5a572] bg-[#c5a572]/10 px-2 py-0.5 rounded border border-[#c5a572]/30 mb-3 mt-1 tracking-widest">
               FOLIO: {order.folio || "S/N"}
             </div>
 
-            {/* Grid: en PC 2 columnas (foto izquierda + datos derecha). En móvil 1 columna. */}
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
 
-              {/* Columna derecha en PC · primera en móvil */}
               <div className="space-y-4 lg:col-start-2 lg:row-start-1">
                 <div className="flex flex-wrap gap-2 items-center">
                   <StageBadge stage={order.stage} />
                   <DueBadge status={order.estado_entrega} testid="detail-due-status" />
                   <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
                 </div>
+
+                {/* ✅ NUEVO: Mostrar subtipo de diseño si existe */}
+                {order.sub_tipo_3d && (
+                  <div className="text-xs bg-blue-950/30 border border-blue-800/40 rounded-lg px-3 py-2 text-blue-300">
+                    <span className="font-bold">Tipo de entrega:</span> {getSubtipoLabel(order.sub_tipo_3d)}
+                  </div>
+                )}
+
+                {/* ✅ NUEVO: Mostrar si requiere anticipo */}
+                {order.requiere_anticipo && (
+                  <div className="text-xs bg-amber-950/30 border border-amber-800/40 rounded-lg px-3 py-2 flex items-center gap-2 text-amber-300">
+                    <ShieldAlert className="w-4 h-4" />
+                    <span className="font-bold">Requiere 50% de anticipo para iniciar el trabajo</span>
+                  </div>
+                )}
+                {!order.requiere_anticipo && order.precio > 0 && (
+                  <div className="text-xs bg-emerald-950/30 border border-emerald-800/40 rounded-lg px-3 py-2 flex items-center gap-2 text-emerald-300">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span className="font-bold">Cliente de confianza (sin anticipo obligatorio)</span>
+                  </div>
+                )}
 
                 <p className="text-sm text-zinc-300 bg-white/5 p-3 rounded-lg border border-white/5 break-words">{order.descripcion}</p>
 
@@ -65,51 +138,53 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                   {staff && <ShareButton order={order} />}
                 </div>
 
+                {/* ✅ BOTONES DE ACCIÓN (reorganizados según rol y estado) */}
                 <div className="flex flex-col gap-3 mt-4 pt-4 border-t border-[#c5a572]/20">
-                  {/* BOTÓN DE ENTREGADO */}
-                  {canEdit && (
+                  
+                  {/* ✅ SOLO Admin/Ventas pueden marcar como Entregado */}
+                  {staff && !isEntregado && (
                     <button
-                      onClick={async () => {
-                        if (window.confirm("¿Confirmas que el cliente ya recibió el pedido y se cerró la cuenta?")) {
-                          try {
-                            await api.patch(`/orders/${order.id}`, { stage: "Entregado" });
-                            toast.success("¡Pedido entregado con éxito!");
-                            onChange();
-                            onClose();
-                          } catch (e) {
-                            toast.error("Error al marcar como entregado");
-                          }
-                        }
-                      }}
-                      className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-900/40 transform hover:scale-[1.01]"
+                      onClick={marcarEntregado}
+                      disabled={busy}
+                      className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-900/40 transform hover:scale-[1.01] disabled:opacity-50"
                     >
+                      {busy && <Loader2 className="w-5 h-5 animate-spin" />}
                       <CheckCircle2 className="w-5 h-5" /> Marcar como Entregado
                     </button>
                   )}
 
-                  {/* BOTÓN DE ELIMINAR */}
+                  {/* ✅ SOLO Admin/Ventas pueden reabrir pedidos entregados */}
+                  {staff && isEntregado && (
+                    <button
+                      onClick={reabrirPedido}
+                      disabled={busy}
+                      className="w-full bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-black font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg disabled:opacity-50"
+                    >
+                      {busy && <Loader2 className="w-5 h-5 animate-spin" />}
+                      <RotateCcw className="w-5 h-5" /> 🔄 Reabrir Pedido (Volver a Ventas)
+                    </button>
+                  )}
+
+                  {/* ✅ SOLO Admin/Ventas pueden archivar */}
                   {staff && (
                     <button
-                      onClick={async () => {
-                        if (window.confirm("¿Estás seguro de eliminar/cancelar este pedido? Se moverá al Historial.")) {
-                          try {
-                            await api.delete(`/orders/${order.id}`);
-                            toast.success("Pedido archivado");
-                            onChange();
-                            onClose();
-                          } catch (e) {
-                            toast.error("Error al archivar");
-                          }
-                        }
-                      }}
-                      className="w-full bg-zinc-900/50 border border-red-900/50 hover:bg-red-950/40 text-red-400 font-medium py-3 rounded-xl flex items-center justify-center gap-2 transition-colors"
+                      onClick={archivarPedido}
+                      disabled={busy}
+                      className="w-full bg-zinc-900/50 border border-red-900/50 hover:bg-red-950/40 text-red-400 font-medium py-3 rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                     >
-                      <Trash2 className="w-5 h-5" /> Eliminar / Cancelar Pedido
+                      <Trash2 className="w-5 h-5" /> {isEntregado ? "Archivar Pedido" : "Eliminar / Cancelar Pedido"}
                     </button>
+                  )}
+
+                  {/* ✅ Aviso para trabajadores: no pueden entregar */}
+                  {!staff && !isEntregado && (
+                    <div className="flex items-center gap-2 text-[11px] text-zinc-500 bg-zinc-900/40 border border-white/5 rounded-lg px-3 py-2">
+                      <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                      Solo Ventas / Admin pueden marcar este pedido como entregado.
+                    </div>
                   )}
                 </div>
 
-                {/* OrderWork: inputs de departamento, progreso, etc. */}
                 <Section>
                   {canEdit
                     ? <OrderWork key={`${order.id}-${order.progreso}`} order={order} staff={staff} users={users} onChange={onChange} />
@@ -122,7 +197,6 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                 <Section><OrderHistory order={order} onChange={onChange} readOnly={!canEdit} /></Section>
               </div>
 
-              {/* Columna izquierda en PC: fotos grandes y FIJAS. En móvil aparece al final. */}
               <div className="lg:col-start-1 lg:row-start-1 lg:sticky lg:top-0">
                 <div className="rounded-2xl border border-[#c5a572]/30 bg-black/30 p-3">
                   <OrderPhotos order={order} onChange={onChange} readOnly={!canEdit} />
