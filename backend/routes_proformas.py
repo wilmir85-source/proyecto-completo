@@ -11,7 +11,7 @@ class ProformaItem(BaseModel):
     nombre: str
     descripcion: str = ""
     precio_q: float = 0
-    tipo: str = "stock"  # "stock" o "importacion"
+    tipo: str = "stock"
     tiempo_entrega: str = "Inmediato"
 
 class ProformaCliente(BaseModel):
@@ -30,16 +30,14 @@ async def list_proformas(user=Depends(STAFF)):
 
 @router.post("/proformas")
 async def create_proforma(payload: ProformaIn, user=Depends(STAFF)):
-    # Crear o incrementar el contador de folio
     counter = await db.counters.find_one_and_update(
         {"_id": "proforma_folio"},
         {"$inc": {"seq": 1}},
         upsert=True,
-        return_document=ReturnDocument.AFTER  # ✅ FIX: devuelve el doc actualizado
+        return_document=ReturnDocument.AFTER
     )
     folio = f"PROF-{counter['seq']:04d}"
     
-    # Calcular totales
     total = sum(item.precio_q for item in payload.items)
     anticipo = total * 0.5
     saldo = total - anticipo
@@ -47,8 +45,8 @@ async def create_proforma(payload: ProformaIn, user=Depends(STAFF)):
     proforma = {
         "id": new_id(),
         "folio": folio,
-        "cliente": payload.cliente.model_dump(),  # ✅ FIX: model_dump() en Pydantic v2
-        "items": [item.model_dump() for item in payload.items],  # ✅ FIX
+        "cliente": payload.cliente.model_dump(),
+        "items": [item.model_dump() for item in payload.items],
         "total_general": total,
         "anticipo_50": anticipo,
         "saldo_pagar": saldo,
