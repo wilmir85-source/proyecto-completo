@@ -14,6 +14,9 @@ router = APIRouter(prefix="/api")
 STAFF = require_roles("admin", "ventas")
 WORKER_FIELDS = {"stage", "progreso", "notas"}
 
+# ✅ NUEVO: Subtipos válidos para "Diseño con molde"
+SUBTIPOS_DISENO_VALIDOS = ["solo_cera", "con_molde", "resina_estandar", "resina_castable"]
+
 
 class OrderIn(BaseModel):
     cliente: str
@@ -29,7 +32,8 @@ class OrderIn(BaseModel):
     peso_metal: Optional[float] = Field(default=None, ge=0)
     piedra: Optional[str] = ""
     tipo: Optional[str] = "Fabricación"
-    es_castable: Optional[bool] = False  # ✅ AGREGADO
+    es_castable: Optional[bool] = False
+    sub_tipo_3d: Optional[str] = None  # ✅ NUEVO
 
 
 class OrderUpdate(BaseModel):
@@ -46,7 +50,8 @@ class OrderUpdate(BaseModel):
     peso_metal: Optional[float] = Field(default=None, ge=0)
     piedra: Optional[str] = None
     tipo: Optional[str] = None
-    es_castable: Optional[bool] = None  # ✅ AGREGADO
+    es_castable: Optional[bool] = None
+    sub_tipo_3d: Optional[str] = None  # ✅ NUEVO
 
 
 class AbonoIn(BaseModel):
@@ -82,6 +87,11 @@ async def get_order_or_404(order_id):
 async def op_create_order(data: dict, user) -> dict:
     check_stage(data.get("stage"))
     check_tipo(data.get("tipo"))
+    
+    # ✅ NUEVO: Validar sub_tipo_3d si el tipo es "Diseño con molde"
+    if data.get("tipo") == "Diseño con molde" and data.get("sub_tipo_3d"):
+        if data["sub_tipo_3d"] not in SUBTIPOS_DISENO_VALIDOS:
+            raise HTTPException(400, f"sub_tipo_3d inválido. Opciones: {', '.join(SUBTIPOS_DISENO_VALIDOS)}")
     
     counter = await db.counters.find_one_and_update(
         {"_id": "order_folio"},
@@ -137,6 +147,12 @@ async def op_update_order(order_id: str, update: dict, user) -> dict:
         raise HTTPException(403, "Solo puedes actualizar etapa, progreso y notas")
     check_stage(update.get("stage"))
     check_tipo(update.get("tipo"))
+    
+    # ✅ NUEVO: Validar sub_tipo_3d si se está actualizando
+    if update.get("tipo") == "Diseño con molde" and update.get("sub_tipo_3d"):
+        if update["sub_tipo_3d"] not in SUBTIPOS_DISENO_VALIDOS:
+            raise HTTPException(400, f"sub_tipo_3d inválido. Opciones: {', '.join(SUBTIPOS_DISENO_VALIDOS)}")
+    
     logs = []
     
     if "stage" in update and update["stage"] != order.get("stage"):
@@ -257,7 +273,7 @@ async def create_order(payload: OrderIn, user=Depends(STAFF)):
 @router.patch("/orders/{order_id}")
 async def update_order(order_id: str, payload: OrderUpdate, user=Depends(current_user)):
     update = payload.model_dump(exclude_unset=True)
-    update = {k: v for k, v in update.items() if v is not None or k in ("asignado_a", "peso_metal", "fecha_entrega", "es_castable")}
+    update = {k: v for k, v in update.items() if v is not None or k in ("asignado_a", "peso_metal", "fecha_entrega", "es_castable", "sub_tipo_3d")}
     return hide_money(await op_update_order(order_id, update, user), user)
 
 
