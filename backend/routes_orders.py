@@ -14,7 +14,6 @@ router = APIRouter(prefix="/api")
 STAFF = require_roles("admin", "ventas")
 WORKER_FIELDS = {"stage", "progreso", "notas"}
 
-# ✅ NUEVO: Subtipos válidos para "Diseño con molde"
 SUBTIPOS_DISENO_VALIDOS = ["solo_cera", "con_molde", "resina_estandar", "resina_castable"]
 
 
@@ -33,7 +32,8 @@ class OrderIn(BaseModel):
     piedra: Optional[str] = ""
     tipo: Optional[str] = "Fabricación"
     es_castable: Optional[bool] = False
-    sub_tipo_3d: Optional[str] = None  # ✅ NUEVO
+    sub_tipo_3d: Optional[str] = None
+    requiere_anticipo: Optional[bool] = True  # ✅ NUEVO
 
 
 class OrderUpdate(BaseModel):
@@ -51,7 +51,8 @@ class OrderUpdate(BaseModel):
     piedra: Optional[str] = None
     tipo: Optional[str] = None
     es_castable: Optional[bool] = None
-    sub_tipo_3d: Optional[str] = None  # ✅ NUEVO
+    sub_tipo_3d: Optional[str] = None
+    requiere_anticipo: Optional[bool] = None  # ✅ NUEVO
 
 
 class AbonoIn(BaseModel):
@@ -83,12 +84,10 @@ async def get_order_or_404(order_id):
     return o
 
 
-# ---------- Core operations (reused by Jarvis tools) ----------
 async def op_create_order(data: dict, user) -> dict:
     check_stage(data.get("stage"))
     check_tipo(data.get("tipo"))
     
-    # ✅ NUEVO: Validar sub_tipo_3d si el tipo es "Diseño con molde"
     if data.get("tipo") == "Diseño con molde" and data.get("sub_tipo_3d"):
         if data["sub_tipo_3d"] not in SUBTIPOS_DISENO_VALIDOS:
             raise HTTPException(400, f"sub_tipo_3d inválido. Opciones: {', '.join(SUBTIPOS_DISENO_VALIDOS)}")
@@ -117,15 +116,12 @@ async def op_create_order(data: dict, user) -> dict:
     await db.orders.insert_one(order)
     order.pop("_id", None)
     
-    # --- NOTIFICACIONES AL CREAR PEDIDO (En segundo plano) ---
     async def notificar_creacion():
         try:
-            # 1. Notificar a Admin y Ventas
             admins = await db.users.find({"role": {"$in": ["admin", "ventas"]}, "push_subscription": {"$exists": True}}).to_list(10)
             for u in admins:
                 await send_push_notification(u["id"], "🆕 Nuevo Pedido", f"Se registró el pedido {folio} para {order['cliente']}.", "/pedidos")
             
-            # 2. Notificar al departamento asignado (si es distinto a Ventas o Diseño 3D)
             dept = order.get("stage")
             if dept and dept not in ["Ventas", "Diseño 3D"]:
                 dept_users = await db.users.find({"departamento": dept, "push_subscription": {"$exists": True}}).to_list(20)
@@ -148,7 +144,6 @@ async def op_update_order(order_id: str, update: dict, user) -> dict:
     check_stage(update.get("stage"))
     check_tipo(update.get("tipo"))
     
-    # ✅ NUEVO: Validar sub_tipo_3d si se está actualizando
     if update.get("tipo") == "Diseño con molde" and update.get("sub_tipo_3d"):
         if update["sub_tipo_3d"] not in SUBTIPOS_DISENO_VALIDOS:
             raise HTTPException(400, f"sub_tipo_3d inválido. Opciones: {', '.join(SUBTIPOS_DISENO_VALIDOS)}")
@@ -175,21 +170,17 @@ async def op_update_order(order_id: str, update: dict, user) -> dict:
         ops["$push"] = {"historial": {"$each": logs}}
     await db.orders.update_one({"id": order_id}, ops)
     
-    # --- NOTIFICACIONES AL ACTUALIZAR PEDIDO (En segundo plano) ---
     async def notificar_actualizacion():
         try:
             nuevo_stage = update.get("stage")
             viejo_stage = order.get("stage")
 
-            # Si el pedido cambió de etapa
             if nuevo_stage and nuevo_stage != viejo_stage:
-                # A. Si se movió a un departamento (Ceras, Inyección, etc.)
                 if nuevo_stage not in ["Ventas", "Diseño 3D", "Terminado", "Entregado"]:
                     dept_users = await db.users.find({"departamento": nuevo_stage, "push_subscription": {"$exists": True}}).to_list(20)
                     for u in dept_users:
                         await send_push_notification(u["id"], f"📌 Pedido en {nuevo_stage}", f"El pedido {order.get('folio')} de {order['cliente']} te espera.", "/produccion")
                 
-                # B. Si se terminó o entregó
                 elif nuevo_stage in ["Terminado", "Entregado"]:
                     admins = await db.users.find({"role": {"$in": ["admin", "ventas"]}, "push_subscription": {"$exists": True}}).to_list(10)
                     for u in admins:
@@ -213,7 +204,6 @@ async def op_add_abono(order_id: str, monto: float, nota: str, user) -> dict:
     return enrich_order(await get_order_or_404(order_id))
 
 
-# ---------- Routes ----------
 @router.get("/orders")
 async def list_orders(mine: bool = False, user=Depends(current_user)):
     query = {"is_archived": {"$ne": True}}
@@ -273,8 +263,32 @@ async def create_order(payload: OrderIn, user=Depends(STAFF)):
 @router.patch("/orders/{order_id}")
 async def update_order(order_id: str, payload: OrderUpdate, user=Depends(current_user)):
     update = payload.model_dump(exclude_unset=True)
-    update = {k: v for k, v in update.items() if v is not None or k in ("asignado_a", "peso_metal", "fecha_entrega", "es_castable", "sub_tipo_3d")}
+    update = {k: v for k, v in update.items() if v is not None or k in ("asignado_a", "peso_metal", "fecha_entrega", "es_castable", "sub_tipo_3d", "requiere_anticipo")}
     return hide_money(await op_update_order(order_id, update, user), user)
+
+
+# ✅ NUEVO: Endpoint para reabrir pedidos entregados (solo Admin/Ventas)
+@router.post("/orders/{order_id}/reabrir")
+async def reabrir_order(order_id: str, user=Depends(STAFF)):
+    order = await get_order_or_404(order_id)
+    if order.get("stage") != "Entregado":
+        raise HTTPException(400, "Solo se pueden reabrir pedidos entregados")
+    
+    await db.orders.update_one(
+        {"id": order_id},
+        {
+            "$set": {
+                "stage": "Ventas",
+                "progreso": 0,
+                "updated_at": now_iso()
+            },
+            "$push": {
+                "historial": log_entry(user, f"🔄 Pedido reabierto por {user['name']} - Volvió a Ventas")
+            }
+        }
+    )
+    
+    return {"ok": True, "message": "Pedido reabierto y enviado a Ventas"}
 
 
 @router.delete("/orders/{order_id}")
