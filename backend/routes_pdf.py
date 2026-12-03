@@ -24,22 +24,21 @@ GOLD = colors.HexColor("#B45309")
 INK = colors.HexColor("#18181B")
 MUTED = colors.HexColor("#71717A")
 LINE = colors.HexColor("#E4E4E7")
-AMBER = colors.HexColor("#D97706")  # ✅ NUEVO: color ámbar para alertas
-EMERALD = colors.HexColor("#059669")  # ✅ NUEVO: color esmeralda para confianza
+AMBER = colors.HexColor("#D97706")
+EMERALD = colors.HexColor("#059669")
+BLUE = colors.HexColor("#2563EB")
 
 H1 = ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=18, textColor=INK, leading=22)
 H2 = ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=11, textColor=GOLD, spaceBefore=12, spaceAfter=6)
 BODY = ParagraphStyle("body", fontName="Helvetica", fontSize=10, textColor=INK, leading=14)
 SMALL = ParagraphStyle("small", fontName="Helvetica", fontSize=8, textColor=MUTED, leading=10)
-# ✅ NUEVO: estilos para alertas
 ALERT_TITLE = ParagraphStyle("alert_title", fontName="Helvetica-Bold", fontSize=10, textColor=colors.white, leading=13)
 ALERT_BODY = ParagraphStyle("alert_body", fontName="Helvetica", fontSize=9, textColor=colors.white, leading=12)
+OBS_BODY = ParagraphStyle("obs_body", fontName="Helvetica", fontSize=10, textColor=INK, leading=14, leftIndent=10, rightIndent=10)
 
 
 MANDALA = (Path(__file__).parent / "assets" / "mandala.png").read_bytes()
 
-
-# ✅ NUEVO: Mapeo de subtipos a etiquetas legibles
 SUBTIPOS_LABELS = {
     "solo_cera": "Solo cera (Termina en Inyección)",
     "con_molde": "Con todo y molde (Termina en Inyección)",
@@ -97,7 +96,6 @@ def photo_grid(buffers, width):
     return t
 
 
-# ✅ NUEVO: Función para parsear la ruta de las notas
 def parse_route_from_notas(notas=""):
     if not notas:
         return None
@@ -109,41 +107,29 @@ def parse_route_from_notas(notas=""):
     return stages if len(stages) >= 2 else None
 
 
-# ✅ NUEVO: Función para construir la tabla de ruta visual
 def build_route_table(route, width):
     if not route:
         return None
     cell_w = width / len(route)
     cells = []
     for i, stage in enumerate(route):
-        if i == 0:
-            color = colors.HexColor("#065F46")  # Verde oscuro (inicio)
-            text_color = colors.white
-        elif i == len(route) - 1:
-            color = colors.HexColor("#92400E")  # Dorado (final)
-            text_color = colors.white
-        else:
-            color = colors.HexColor("#F3F4F6")  # Gris claro
-            text_color = INK
-        cells.append(Paragraph(f"<b>{esc(stage)}</b>", ParagraphStyle(f"route_{i}", fontName="Helvetica", fontSize=8, textColor=text_color, alignment=1)))
+        cells.append(Paragraph(f"<b>{esc(stage)}</b>", ParagraphStyle(f"route_{i}", fontName="Helvetica", fontSize=8, textColor=colors.white, alignment=1)))
     t = Table([cells], colWidths=[cell_w] * len(route))
-    t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), color if False else colors.white),
-        ("BOX", (0, 0), (-1, -1), 0.5, LINE),
-        ("INNERGRID", (0, 0), (-1, -1), 0.3, LINE),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-    ]))
-    # Aplicar colores de fondo por celda
     for i, stage in enumerate(route):
         if i == 0:
             bg = colors.HexColor("#065F46")
         elif i == len(route) - 1:
             bg = colors.HexColor("#92400E")
         else:
-            bg = colors.HexColor("#F3F4F6")
+            bg = colors.HexColor("#6B7280")
         t.setStyle(TableStyle([("BACKGROUND", (i, 0), (i, 0), bg)]))
+    t.setStyle(TableStyle([
+        ("BOX", (0, 0), (-1, -1), 0.5, LINE),
+        ("INNERGRID", (0, 0), (-1, -1), 0.3, LINE),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
     return t
 
 
@@ -164,24 +150,62 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
                               ("BOTTOMPADDING", (0, 0), (-1, -1), 10)]))
     
     peso = f"{o['peso_metal']} g" if o.get("peso_metal") else None
-    
-    # ✅ NUEVO: Obtener subtipo y ruta
     sub_tipo_label = SUBTIPOS_LABELS.get(o.get("sub_tipo_3d"), "")
     route = parse_route_from_notas(o.get("notas", ""))
     
     story = [head,
              Paragraph("Datos del cliente", H2),
-             kv_table([("Nombre", o.get("cliente")), ("Teléfono", o.get("telefono_cliente"))], [4 * cm, width - 4 * cm]),
-             Paragraph("Detalles del trabajo", H2),
-             kv_table([("Tipo de trabajo", o.get("tipo")), 
-                       ("Subtipo de entrega", sub_tipo_label if sub_tipo_label else "—"),
-                       ("Descripción de la pieza", o.get("descripcion")), 
-                       ("Metal", o.get("metal")),
-                       ("Peso del metal", peso), 
-                       ("Tipo de piedra", o.get("piedra")),
-                       ("Joyero asignado", o.get("asignado_nombre")), 
-                       ("Progreso", f"{o.get('progreso', 0)}%"),
-                       ("Notas", o.get("notas"))], [4 * cm, width - 4 * cm])]
+             kv_table([("Nombre", o.get("cliente")), ("Teléfono", o.get("telefono_cliente"))], [4 * cm, width - 4 * cm])]
+
+    # ✅ NUEVO: Sección de especificaciones técnicas (si aplica)
+    specs = []
+    if o.get("tipo"):
+        specs.append(("Tipo de trabajo", o.get("tipo")))
+    if sub_tipo_label:
+        specs.append(("Subtipo de entrega", sub_tipo_label))
+    if o.get("metal"):
+        specs.append(("Metal", o.get("metal")))
+    if peso:
+        specs.append(("Peso del metal", peso))
+    if o.get("piedra"):
+        specs.append(("Tipo de piedra", o.get("piedra")))
+    
+    if specs:
+        story.append(Paragraph("Especificaciones técnicas", H2))
+        story.append(kv_table(specs, [4 * cm, width - 4 * cm]))
+
+    # ✅ NUEVO: Sección de observaciones del cliente (MUY DESTACADA)
+    descripcion = o.get("descripcion", "")
+    notas = o.get("notas", "")
+    if descripcion or notas:
+        story.append(Paragraph("📋 Observaciones y descripción del pedido", H2))
+        obs_content = []
+        if descripcion:
+            obs_content.append(Paragraph(f"<b>Descripción del cliente:</b><br/>{esc(descripcion)}", OBS_BODY))
+            obs_content.append(Spacer(1, 0.3 * cm))
+        if notas:
+            # Filtrar notas técnicas (rutas, pausas, etc.) y mostrar solo las relevantes
+            notas_limpias = re.sub(r'\[RUTA:[^\]]*\]', '', notas)
+            notas_limpias = re.sub(r'\[PAUSADO[^\]]*\]:[^\n]*', '', notas_limpias)
+            notas_limpias = re.sub(r'\[REANUDADO[^\]]*\]', '', notas_limpias)
+            notas_limpias = re.sub(r'\[REPETIR\]:[^\n]*', '', notas_limpias)
+            notas_limpias = re.sub(r'\[ANTICIPO_OBLIGATORIO\]:[^\n]*', '', notas_limpias)
+            notas_limpias = notas_limpias.strip()
+            if notas_limpias:
+                obs_content.append(Paragraph(f"<b>Notas adicionales:</b><br/>{esc(notas_limpias)}", OBS_BODY))
+        
+        if obs_content:
+            obs_table = Table([obs_content], colWidths=[width - 0.4 * cm])
+            obs_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F9FAFB")),
+                ("BOX", (0, 0), (-1, -1), 1, GOLD),
+                ("TOPPADDING", (0, 0), (-1, -1), 10),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
+                ("LEFTPADDING", (0, 0), (-1, -1), 12),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+            ]))
+            story.append(obs_table)
+            story.append(Spacer(1, 0.3 * cm))
 
     # ✅ NUEVO: Sección de ruta del pedido
     if route:
@@ -189,13 +213,12 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
         story.append(build_route_table(route, width))
         story.append(Spacer(1, 0.3 * cm))
 
-    # ✅ NUEVO: Sección de condición de anticipo (visible para todos)
+    # ✅ Sección de condición de anticipo (opcional según checkbox)
     requiere_anticipo = o.get("requiere_anticipo", True)
     total = float(o.get("precio") or 0)
     anticipo_50 = total * 0.5
     
     if requiere_anticipo and total > 0:
-        # Caja de alerta ámbar
         alert_content = [
             [Paragraph("<b>⚠ CONDICIÓN DE PAGO OBLIGATORIA</b>", ALERT_TITLE)],
             [Paragraph(
@@ -218,7 +241,6 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
         story.append(alert_table)
         story.append(Spacer(1, 0.3 * cm))
     elif not requiere_anticipo and total > 0:
-        # Caja verde de confianza
         trust_content = [
             [Paragraph("<b>✓ CLIENTE DE CONFIANZA</b>", ParagraphStyle("trust_title", fontName="Helvetica-Bold", fontSize=10, textColor=colors.white, leading=13))],
             [Paragraph(
@@ -253,13 +275,20 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
         story.append(Paragraph("Estado de Cuenta (interno)", H2))
         story.append(kv_table(fin_rows, [4 * cm, width - 4 * cm]))
 
-    # --- FOTOS ---
-    story += [Paragraph(f"Fotos de referencia ({len(photos)})", H2),
-              photo_grid(photos, width) if photos else Paragraph("Sin fotos de referencia.", SMALL)]
+    # ✅ FOTOS DE REFERENCIA (siempre visibles para evitar reclamos)
+    if photos:
+        story.append(Paragraph("📸 Fotos de referencia del cliente", H2))
+        story.append(Paragraph("Las siguientes imágenes fueron proporcionadas por el cliente como referencia del trabajo solicitado:", SMALL))
+        story.append(Spacer(1, 0.2 * cm))
+        story.append(photo_grid(photos, width))
+        story.append(Spacer(1, 0.3 * cm))
+    else:
+        story.append(Paragraph("Fotos de referencia", H2))
+        story.append(Paragraph("Sin fotos de referencia.", SMALL))
     
     # --- FIRMAS ---
     story += [Spacer(1, 1.2 * cm),
-              Table([["Firma del joyero: ______________________", "Revisado por: ______________________"]],
+              Table([["Firma del cliente: ______________________", "Firma del joyero: ______________________"]],
                     colWidths=[width / 2] * 2, style=[("FONTSIZE", (0, 0), (-1, -1), 9), ("TEXTCOLOR", (0, 0), (-1, -1), MUTED)])]
     
     doc.build(story)
