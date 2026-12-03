@@ -20,29 +20,40 @@ const isDigitalType = (t) => DIGITAL_TYPES.includes(t);
 
 const CIERRE = ["Terminado", "Entregado"];
 
-export const buildRoute = (tipo, esCastable) => {
+// ✅ RUTAS CORREGIDAS según lo que me explicaste
+export const buildRoute = (tipo, esCastable, subTipo3d) => {
   if (tipo === "Importación de máquinas") return [...IMPORT_STAGES];
   
   if (tipo === "Fabricación") {
-    return ["Ventas", "Inyección", "Casting", "Fabricación", ...CIERRE];
+    return ["Ventas", "Diseño 3D", "Ceras", "Inyección", "Casting", "Fabricación", ...CIERRE];
   }
   
   if (tipo === "Diseño con molde") {
-    return ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Casting", "Fabricación", ...CIERRE];
+    switch (subTipo3d) {
+      case "solo_cera":
+      case "con_molde":
+        return ["Ventas", "Diseño 3D", "Inyección", ...CIERRE];
+      case "resina_estandar":
+        return ["Ventas", "Diseño 3D", ...CIERRE];
+      case "resina_castable":
+        return ["Ventas", "Diseño 3D", "Casting", "Fabricación", ...CIERRE];
+      default:
+        return ["Ventas", "Diseño 3D", "Inyección", ...CIERRE];
+    }
   }
   
   if (tipo === "Diseño solo cera") {
-    return ["Ventas", "Diseño 3D", "Ceras", "Casting", "Fabricación", ...CIERRE];
+    return ["Ventas", "Diseño 3D", "Ceras", ...CIERRE];
   }
   
   if (tipo === "STL") {
-    return ["Ventas", "Casting", "Fabricación", ...CIERRE];
+    return ["Ventas", "Diseño 3D", ...CIERRE];
   }
   
   if (tipo === "Reparación") return ["Ventas", "Reparaciones", ...CIERRE];
   if (tipo === "Grabado") return ["Ventas", "Grabado Láser", ...CIERRE];
   
-  return ["Ventas", "Diseño 3D", "Ceras", "Casting", "Fabricación", ...CIERRE];
+  return ["Ventas", "Diseño 3D", "Ceras", "Inyección", "Casting", "Fabricación", ...CIERRE];
 };
 
 const parseRouteNota = (notas = "") => {
@@ -52,10 +63,11 @@ const parseRouteNota = (notas = "") => {
   return stages.length >= 2 ? stages : null;
 };
 
+// ✅ Ahora considera sub_tipo_3d
 export const getOrderRoute = (order) => {
   if (order.tipo === "Importación de máquinas") return [...IMPORT_STAGES];
   if (Array.isArray(order.ruta) && order.ruta.length >= 2) return order.ruta;
-  return parseRouteNota(order.notas) || buildRoute(order.tipo || "Fabricación", !!order.es_castable);
+  return parseRouteNota(order.notas) || buildRoute(order.tipo || "Fabricación", !!order.es_castable, order.sub_tipo_3d);
 };
 
 const routeNota = (route) => `[RUTA: ${route.join(" > ")}]`;
@@ -74,9 +86,15 @@ const getNextStage = (order, route) => {
   return next === "Entregado" ? null : next;
 };
 
+// ✅ Origen de repetición corregido para nuevos subtipos
 const getRepeatOrigin = (order, route) => {
   if (route.includes("Inyección")) return "Inyección";
-  if (route.includes("Diseño 3D") && (isDigitalType(order.tipo) || order.es_castable)) return "Diseño 3D";
+  if (route.includes("Diseño 3D")) {
+    if (order.sub_tipo_3d === "resina_castable") return "Diseño 3D";
+    if (order.sub_tipo_3d === "resina_estandar") return "Diseño 3D";
+    if (order.tipo === "Diseño solo cera") return "Diseño 3D";
+    if (order.tipo === "STL") return "Diseño 3D";
+  }
   if (route.includes("Ceras")) return "Ceras";
   return route.find((s) => s !== "Ventas") || route[0];
 };
@@ -236,7 +254,7 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
   };
 
   const isImport = order.tipo === "Importación de máquinas";
-  const route = useMemo(() => getOrderRoute(order), [order.tipo, order.es_castable, order.notas, order.ruta]);
+  const route = useMemo(() => getOrderRoute(order), [order.tipo, order.es_castable, order.sub_tipo_3d, order.notas, order.ruta]);
   const nextStage = isImport ? null : getNextStage(order, route);
   const repeatOrigin = useMemo(() => getRepeatOrigin(order, route), [order, route]);
   const pause = useMemo(() => getPauseInfo(order.notas || ""), [order.notas]);
@@ -265,12 +283,13 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
   const reanudar = () =>
     patch({ notas: appendNota(orderRef.current.notas, `[REANUDADO en ${orderRef.current.stage}]`) }, "Trabajo reanudado");
 
+  // ✅ Ahora pasa sub_tipo_3d al buildRoute
   const changeTipo = (tipo) => {
-    const r = buildRoute(tipo, !!orderRef.current.es_castable);
+    const r = buildRoute(tipo, !!orderRef.current.es_castable, orderRef.current.sub_tipo_3d);
     patch({ tipo, notas: upsertRouteNota(orderRef.current.notas, r) }, `Tipo: ${tipo} · ruta actualizada`);
   };
   const changeCastable = (v) => {
-    const r = buildRoute(orderRef.current.tipo || "Fabricación", v);
+    const r = buildRoute(orderRef.current.tipo || "Fabricación", v, orderRef.current.sub_tipo_3d);
     patch({ es_castable: v, notas: upsertRouteNota(orderRef.current.notas, r) }, `Castable: ${v ? "Sí" : "No"} · ruta actualizada`);
   };
 
