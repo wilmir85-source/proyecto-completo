@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { MoneyGate } from "@/lib/permissions";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { money, fmtDate, SUBTIPOS_DISENO } from "@/lib/stages";
@@ -12,12 +12,10 @@ import { ShareButton } from "@/components/ShareButton";
 import { DueBadge, StageBadge } from "@/components/Badges";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { Trash2, CheckCircle2, RotateCcw, ShieldAlert, ShieldCheck, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { Trash2, CheckCircle2, RotateCcw, ShieldAlert, ShieldCheck, Loader2, PackageCheck } from "lucide-react";
 
 const Section = ({ children }) => <div className="border-t border-[#c5a572]/20 pt-4 mt-2">{children}</div>;
 
-// ✅ Helper para mostrar el subtipo en texto legible
 const getSubtipoLabel = (subTipo) => {
   if (!subTipo) return null;
   const encontrado = SUBTIPOS_DISENO?.find((s) => s.value === subTipo);
@@ -33,7 +31,39 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
   const canEdit = !!order && (staff || order.asignado_a === user?.id || order.stage === user?.departamento);
   const [busy, setBusy] = useState(false);
 
-  // ✅ REABRIR PEDIDO (solo Admin/Ventas, solo si está Entregado)
+  const isEntregado = order?.stage === "Entregado";
+  const isTerminado = order?.stage === "Terminado";
+
+  // ✅ TRABAJADOR: Marcar su trabajo como Terminado
+  const marcarTerminado = async () => {
+    if (!confirm("¿Confirmas que terminaste tu parte del trabajo? Se notificará a Ventas/Admin.")) return;
+    setBusy(true);
+    try {
+      await api.patch(`/orders/${order.id}`, { stage: "Terminado", progreso: 100 });
+      toast.success("¡Trabajo marcado como Terminado! Ventas/Admin ha sido notificado.");
+      onChange?.();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Error al marcar como terminado");
+    }
+    setBusy(false);
+  };
+
+  // ✅ ADMIN/VENTAS: Cerrar orden y entregar al cliente
+  const cerrarYEntregar = async () => {
+    if (!confirm("¿Confirmas que el cliente ya recibió el pedido y se cerró la cuenta?")) return;
+    setBusy(true);
+    try {
+      await api.patch(`/orders/${order.id}`, { stage: "Entregado" });
+      toast.success("¡Pedido entregado y cerrado con éxito!");
+      onChange?.();
+      onClose?.();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Error al cerrar pedido");
+    }
+    setBusy(false);
+  };
+
+  // ✅ ADMIN/VENTAS: Reabrir pedido entregado
   const reabrirPedido = async () => {
     if (!confirm("¿Seguro que deseas reabrir este pedido? Volverá a Ventas y se reiniciará el proceso.")) return;
     setBusy(true);
@@ -48,22 +78,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     setBusy(false);
   };
 
-  // ✅ MARCAR COMO ENTREGADO (solo Admin/Ventas)
-  const marcarEntregado = async () => {
-    if (!confirm("¿Confirmas que el cliente ya recibió el pedido y se cerró la cuenta?")) return;
-    setBusy(true);
-    try {
-      await api.patch(`/orders/${order.id}`, { stage: "Entregado" });
-      toast.success("¡Pedido entregado con éxito!");
-      onChange?.();
-      onClose?.();
-    } catch (e) {
-      toast.error(e?.response?.data?.detail || "Error al marcar como entregado");
-    }
-    setBusy(false);
-  };
-
-  // ✅ ARCHIVAR/CANCELAR (solo Admin/Ventas)
+  // ✅ ADMIN/VENTAS: Archivar/Cancelar pedido
   const archivarPedido = async () => {
     if (!confirm("¿Estás seguro de eliminar/cancelar este pedido? Se moverá al Historial.")) return;
     setBusy(true);
@@ -77,8 +92,6 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     }
     setBusy(false);
   };
-
-  const isEntregado = order?.stage === "Entregado";
 
   return (
     <Dialog open={!!current} onOpenChange={(o) => !o && onClose()}>
@@ -102,14 +115,12 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                   <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
                 </div>
 
-                {/* ✅ NUEVO: Mostrar subtipo de diseño si existe */}
                 {order.sub_tipo_3d && (
                   <div className="text-xs bg-blue-950/30 border border-blue-800/40 rounded-lg px-3 py-2 text-blue-300">
                     <span className="font-bold">Tipo de entrega:</span> {getSubtipoLabel(order.sub_tipo_3d)}
                   </div>
                 )}
 
-                {/* ✅ NUEVO: Mostrar si requiere anticipo */}
                 {order.requiere_anticipo && (
                   <div className="text-xs bg-amber-950/30 border border-amber-800/40 rounded-lg px-3 py-2 flex items-center gap-2 text-amber-300">
                     <ShieldAlert className="w-4 h-4" />
@@ -138,22 +149,34 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                   {staff && <ShareButton order={order} />}
                 </div>
 
-                {/* ✅ BOTONES DE ACCIÓN (reorganizados según rol y estado) */}
+                {/* ✅ BOTONES DE ACCIÓN SEGÚN ROL Y ESTADO */}
                 <div className="flex flex-col gap-3 mt-4 pt-4 border-t border-[#c5a572]/20">
                   
-                  {/* ✅ SOLO Admin/Ventas pueden marcar como Entregado */}
-                  {staff && !isEntregado && (
+                  {/* TRABAJADOR: Marcar como Terminado (su parte del trabajo) */}
+                  {canEdit && !staff && !isTerminado && !isEntregado && (
                     <button
-                      onClick={marcarEntregado}
+                      onClick={marcarTerminado}
                       disabled={busy}
-                      className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-900/40 transform hover:scale-[1.01] disabled:opacity-50"
+                      className="w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg disabled:opacity-50"
                     >
                       {busy && <Loader2 className="w-5 h-5 animate-spin" />}
-                      <CheckCircle2 className="w-5 h-5" /> Marcar como Entregado
+                      <PackageCheck className="w-5 h-5" /> ✅ Marcar mi trabajo como Terminado
                     </button>
                   )}
 
-                  {/* ✅ SOLO Admin/Ventas pueden reabrir pedidos entregados */}
+                  {/* ADMIN/VENTAS: Cerrar orden y entregar (solo si está Terminado) */}
+                  {staff && isTerminado && (
+                    <button
+                      onClick={cerrarYEntregar}
+                      disabled={busy}
+                      className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-900/40 disabled:opacity-50"
+                    >
+                      {busy && <Loader2 className="w-5 h-5 animate-spin" />}
+                      <CheckCircle2 className="w-5 h-5" /> 🔒 Cerrar Orden y Entregar al Cliente
+                    </button>
+                  )}
+
+                  {/* ADMIN/VENTAS: Reabrir pedido (solo si está Entregado) */}
                   {staff && isEntregado && (
                     <button
                       onClick={reabrirPedido}
@@ -165,7 +188,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                     </button>
                   )}
 
-                  {/* ✅ SOLO Admin/Ventas pueden archivar */}
+                  {/* ADMIN/VENTAS: Archivar (siempre disponible) */}
                   {staff && (
                     <button
                       onClick={archivarPedido}
@@ -176,11 +199,19 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                     </button>
                   )}
 
-                  {/* ✅ Aviso para trabajadores: no pueden entregar */}
-                  {!staff && !isEntregado && (
-                    <div className="flex items-center gap-2 text-[11px] text-zinc-500 bg-zinc-900/40 border border-white/5 rounded-lg px-3 py-2">
+                  {/* AVISO para trabajadores cuando el pedido ya está Terminado */}
+                  {!staff && isTerminado && (
+                    <div className="flex items-center gap-2 text-[11px] text-zinc-400 bg-blue-950/20 border border-blue-800/30 rounded-lg px-3 py-2">
                       <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                      Solo Ventas / Admin pueden marcar este pedido como entregado.
+                      Trabajo terminado. Ventas/Admin debe cerrar la orden y entregar al cliente.
+                    </div>
+                  )}
+
+                  {/* AVISO para trabajadores cuando el pedido ya está Entregado */}
+                  {!staff && isEntregado && (
+                    <div className="flex items-center gap-2 text-[11px] text-zinc-400 bg-emerald-950/20 border border-emerald-800/30 rounded-lg px-3 py-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      Pedido entregado al cliente. Solo Admin/Ventas pueden reabrirlo.
                     </div>
                   )}
                 </div>
@@ -188,8 +219,8 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                 <Section>
                   {canEdit
                     ? <OrderWork key={`${order.id}-${order.progreso}`} order={order} staff={staff} users={users} onChange={onChange} />
-                    : <div className="text-xs text-zinc-400 bg-zinc-900/60 border border-white/5 rounded-lg p-3" data-testid="detail-readonly-hint">
-                        Solo lectura: este trabajo está en {order.stage}{order.asignado_nombre ? ` con ${order.asignado_nombre}` : ""}. Puedes actualizarlo cuando llegue a tu departamento o te lo asignen.
+                    : <div className="text-xs text-zinc-400 bg-zinc-900/60 border border-white/5 rounded-lg p-3">
+                        Solo lectura: este trabajo está en {order.stage}{order.asignado_nombre ? ` con ${order.asignado_nombre}` : ""}.
                       </div>
                   }
                 </Section>
