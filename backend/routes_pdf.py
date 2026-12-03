@@ -24,14 +24,28 @@ GOLD = colors.HexColor("#B45309")
 INK = colors.HexColor("#18181B")
 MUTED = colors.HexColor("#71717A")
 LINE = colors.HexColor("#E4E4E7")
+AMBER = colors.HexColor("#D97706")  # ✅ NUEVO: color ámbar para alertas
+EMERALD = colors.HexColor("#059669")  # ✅ NUEVO: color esmeralda para confianza
 
 H1 = ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=18, textColor=INK, leading=22)
 H2 = ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=11, textColor=GOLD, spaceBefore=12, spaceAfter=6)
 BODY = ParagraphStyle("body", fontName="Helvetica", fontSize=10, textColor=INK, leading=14)
 SMALL = ParagraphStyle("small", fontName="Helvetica", fontSize=8, textColor=MUTED, leading=10)
+# ✅ NUEVO: estilos para alertas
+ALERT_TITLE = ParagraphStyle("alert_title", fontName="Helvetica-Bold", fontSize=10, textColor=colors.white, leading=13)
+ALERT_BODY = ParagraphStyle("alert_body", fontName="Helvetica", fontSize=9, textColor=colors.white, leading=12)
 
 
 MANDALA = (Path(__file__).parent / "assets" / "mandala.png").read_bytes()
+
+
+# ✅ NUEVO: Mapeo de subtipos a etiquetas legibles
+SUBTIPOS_LABELS = {
+    "solo_cera": "Solo cera (Termina en Inyección)",
+    "con_molde": "Con todo y molde (Termina en Inyección)",
+    "resina_estandar": "Resina estándar (Solo impresión)",
+    "resina_castable": "Resina castable (Va a Casting/Fundición)",
+}
 
 
 def compress(data: bytes) -> io.BytesIO | None:
@@ -83,6 +97,56 @@ def photo_grid(buffers, width):
     return t
 
 
+# ✅ NUEVO: Función para parsear la ruta de las notas
+def parse_route_from_notas(notas=""):
+    if not notas:
+        return None
+    matches = list(re.finditer(r"\[RUTA:\s*([^\]]+)\]", notas))
+    if not matches:
+        return None
+    last = matches[-1]
+    stages = [s.strip() for s in last.group(1).split(">") if s.strip()]
+    return stages if len(stages) >= 2 else None
+
+
+# ✅ NUEVO: Función para construir la tabla de ruta visual
+def build_route_table(route, width):
+    if not route:
+        return None
+    cell_w = width / len(route)
+    cells = []
+    for i, stage in enumerate(route):
+        if i == 0:
+            color = colors.HexColor("#065F46")  # Verde oscuro (inicio)
+            text_color = colors.white
+        elif i == len(route) - 1:
+            color = colors.HexColor("#92400E")  # Dorado (final)
+            text_color = colors.white
+        else:
+            color = colors.HexColor("#F3F4F6")  # Gris claro
+            text_color = INK
+        cells.append(Paragraph(f"<b>{esc(stage)}</b>", ParagraphStyle(f"route_{i}", fontName="Helvetica", fontSize=8, textColor=text_color, alignment=1)))
+    t = Table([cells], colWidths=[cell_w] * len(route))
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), color if False else colors.white),
+        ("BOX", (0, 0), (-1, -1), 0.5, LINE),
+        ("INNERGRID", (0, 0), (-1, -1), 0.3, LINE),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    # Aplicar colores de fondo por celda
+    for i, stage in enumerate(route):
+        if i == 0:
+            bg = colors.HexColor("#065F46")
+        elif i == len(route) - 1:
+            bg = colors.HexColor("#92400E")
+        else:
+            bg = colors.HexColor("#F3F4F6")
+        t.setStyle(TableStyle([("BACKGROUND", (i, 0), (i, 0), bg)]))
+    return t
+
+
 def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=letter, leftMargin=1.6 * cm, rightMargin=1.6 * cm,
@@ -101,18 +165,83 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
     
     peso = f"{o['peso_metal']} g" if o.get("peso_metal") else None
     
+    # ✅ NUEVO: Obtener subtipo y ruta
+    sub_tipo_label = SUBTIPOS_LABELS.get(o.get("sub_tipo_3d"), "")
+    route = parse_route_from_notas(o.get("notas", ""))
+    
     story = [head,
              Paragraph("Datos del cliente", H2),
              kv_table([("Nombre", o.get("cliente")), ("Teléfono", o.get("telefono_cliente"))], [4 * cm, width - 4 * cm]),
              Paragraph("Detalles del trabajo", H2),
-             kv_table([("Tipo de trabajo", o.get("tipo")), ("Descripción de la pieza", o.get("descripcion")), ("Metal", o.get("metal")),
-                       ("Peso del metal", peso), ("Tipo de piedra", o.get("piedra")),
-                       ("Joyero asignado", o.get("asignado_nombre")), ("Progreso", f"{o.get('progreso', 0)}%"),
+             kv_table([("Tipo de trabajo", o.get("tipo")), 
+                       ("Subtipo de entrega", sub_tipo_label if sub_tipo_label else "—"),
+                       ("Descripción de la pieza", o.get("descripcion")), 
+                       ("Metal", o.get("metal")),
+                       ("Peso del metal", peso), 
+                       ("Tipo de piedra", o.get("piedra")),
+                       ("Joyero asignado", o.get("asignado_nombre")), 
+                       ("Progreso", f"{o.get('progreso', 0)}%"),
                        ("Notas", o.get("notas"))], [4 * cm, width - 4 * cm])]
+
+    # ✅ NUEVO: Sección de ruta del pedido
+    if route:
+        story.append(Paragraph("Ruta del pedido", H2))
+        story.append(build_route_table(route, width))
+        story.append(Spacer(1, 0.3 * cm))
+
+    # ✅ NUEVO: Sección de condición de anticipo (visible para todos)
+    requiere_anticipo = o.get("requiere_anticipo", True)
+    total = float(o.get("precio") or 0)
+    anticipo_50 = total * 0.5
+    
+    if requiere_anticipo and total > 0:
+        # Caja de alerta ámbar
+        alert_content = [
+            [Paragraph("<b>⚠ CONDICIÓN DE PAGO OBLIGATORIA</b>", ALERT_TITLE)],
+            [Paragraph(
+                f"Se requiere el <b>50% de anticipo (Q{anticipo_50:,.2f})</b> para iniciar el trabajo. "
+                f"<b>Sin el anticipo no se comienza la fabricación de la pieza.</b> "
+                f"El saldo restante (Q{anticipo_50:,.2f}) se liquida contra entrega.",
+                ALERT_BODY
+            )]
+        ]
+        alert_table = Table(alert_content, colWidths=[width - 0.4 * cm])
+        alert_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), AMBER),
+            ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#92400E")),
+            ("TOPPADDING", (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ("LEFTPADDING", (0, 0), (-1, -1), 10),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ]))
+        story.append(Paragraph("Condiciones de pago", H2))
+        story.append(alert_table)
+        story.append(Spacer(1, 0.3 * cm))
+    elif not requiere_anticipo and total > 0:
+        # Caja verde de confianza
+        trust_content = [
+            [Paragraph("<b>✓ CLIENTE DE CONFIANZA</b>", ParagraphStyle("trust_title", fontName="Helvetica-Bold", fontSize=10, textColor=colors.white, leading=13))],
+            [Paragraph(
+                f"Cliente con crédito aprobado. Precio total: <b>Q{total:,.2f}</b>. "
+                f"Condiciones de pago según acuerdo comercial.",
+                ParagraphStyle("trust_body", fontName="Helvetica", fontSize=9, textColor=colors.white, leading=12)
+            )]
+        ]
+        trust_table = Table(trust_content, colWidths=[width - 0.4 * cm])
+        trust_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), EMERALD),
+            ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#065F46")),
+            ("TOPPADDING", (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ("LEFTPADDING", (0, 0), (-1, -1), 10),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ]))
+        story.append(Paragraph("Condiciones de pago", H2))
+        story.append(trust_table)
+        story.append(Spacer(1, 0.3 * cm))
 
     # --- SECCIÓN FINANCIERA (Solo para Admin y Ventas) ---
     if is_staff:
-        total = float(o.get("precio") or 0)
         abonado = o.get("abonado", 0)
         saldo = o.get("saldo", 0)
         
@@ -121,7 +250,7 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
             ("Abonado", f"Q{abonado:,.2f}"),
             ("Saldo Pendiente", f"Q{saldo:,.2f}")
         ]
-        story.append(Paragraph("Estado de Cuenta", H2))
+        story.append(Paragraph("Estado de Cuenta (interno)", H2))
         story.append(kv_table(fin_rows, [4 * cm, width - 4 * cm]))
 
     # --- FOTOS ---
@@ -143,7 +272,6 @@ async def order_pdf(order_id: str, tz: str = Query("America/Mexico_City"), user=
     if not can_work_on(user, o):
         raise HTTPException(403, "Este trabajo no está asignado a ti ni a tu departamento")
     
-    # Verificamos si el usuario es Admin o Ventas
     is_staff = user.get("role") in ("admin", "ventas")
     
     try:
@@ -153,7 +281,6 @@ async def order_pdf(order_id: str, tz: str = Query("America/Mexico_City"), user=
         
     photos = [p for p in await asyncio.gather(*(load_photo(f["path"]) for f in o["fotos"][:12])) if p]
     
-    # Pasamos el parámetro is_staff a la función build_pdf
     pdf = await asyncio.to_thread(build_pdf, o, photos, zone, MANDALA, await get_settings(), is_staff)
     
     base = re.sub(r"[^A-Za-z0-9_-]+", "_", unicodedata.normalize("NFKD", o["cliente"]).encode("ascii", "ignore").decode()).strip("_")
