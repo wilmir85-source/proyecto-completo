@@ -1,16 +1,20 @@
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { Plus, Trash2, Eye, FileText, Package, Globe } from "lucide-react";
+import { Plus, Trash2, Eye, FileText, Package, Globe, Percent, DollarSign } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
-const LOGO_PATH = "/logo.png"; // ✅ Tu logo real
+const LOGO_PATH = "/logo.png";
 
 export default function ProformaImportacion() {
   const [cliente, setCliente] = useState({ nombre: "", telefono: "", direccion: "" });
   const [items, setItems] = useState([]);
   const [saving, setSaving] = useState(false);
+  
+  const [descuentoTipo, setDescuentoTipo] = useState("porcentaje");
+  const [descuentoValor, setDescuentoValor] = useState(0);
+  const [abonoPagado, setAbonoPagado] = useState(0);
 
   const addItem = () => {
     setItems([...items, { nombre: "", descripcion: "", precio_q: 0, tipo: "stock", tiempo_entrega: "Inmediato" }]);
@@ -28,9 +32,16 @@ export default function ProformaImportacion() {
 
   const subtotalStock = items.filter(i => i.tipo === "stock").reduce((sum, i) => sum + (parseFloat(i.precio_q) || 0), 0);
   const subtotalImport = items.filter(i => i.tipo === "importacion").reduce((sum, i) => sum + (parseFloat(i.precio_q) || 0), 0);
-  const total = subtotalStock + subtotalImport;
-  const anticipo = total * 0.5;
-  const saldo = total - anticipo;
+  const subtotal = subtotalStock + subtotalImport;
+  
+  const descuentoMonto = descuentoTipo === "porcentaje" 
+    ? (subtotal * (descuentoValor || 0)) / 100 
+    : (descuentoValor || 0);
+  
+  const total = Math.max(subtotal - descuentoMonto, 0);
+  const anticipo50 = total * 0.5;
+  const saldo = Math.max(total - abonoPagado, 0);
+  const pagadoTotalidad = abonoPagado >= total && total > 0;
 
   const loadLogo = () => new Promise((resolve) => {
     fetch(LOGO_PATH)
@@ -51,7 +62,6 @@ export default function ProformaImportacion() {
     const doc = new jsPDF();
     const logo = await loadLogo();
 
-    // Encabezado con LOGO
     if (logo) {
       try { doc.addImage(logo, "PNG", 14, 12, 22, 22); } catch {}
     }
@@ -62,14 +72,12 @@ export default function ProformaImportacion() {
     doc.setTextColor(100);
     doc.text("Proforma de Importación", logo ? 40 : 14, 28);
 
-    // Datos del cliente
     doc.setFontSize(11);
     doc.setTextColor(0);
     doc.text(`Cliente: ${cliente.nombre}`, 14, 42);
     doc.text(`Teléfono: ${cliente.telefono || "-"}`, 14, 48);
     doc.text(`Dirección: ${cliente.direccion || "-"}`, 14, 54);
 
-    // Tabla de máquinas
     const tableData = items.map((item, idx) => [
       idx + 1,
       item.nombre,
@@ -79,36 +87,72 @@ export default function ProformaImportacion() {
       `Q${(parseFloat(item.precio_q) || 0).toLocaleString("es", {minimumFractionDigits: 2})}`
     ]);
 
+    // ✅ TABLA CON COLUMNAS AJUSTADAS para que la descripción no se salga
     autoTable(doc, {
       startY: 62,
       head: [["#", "Máquina", "Descripción", "Tipo", "Entrega", "Precio"]],
       body: tableData,
       theme: "grid",
-      headStyles: { fillColor: [197, 165, 114], textColor: [0, 0, 0] },
-      styles: { fontSize: 9 }
+      headStyles: { fillColor: [197, 165, 114], textColor: [0, 0, 0], fontSize: 9 },
+      styles: { fontSize: 8, cellPadding: 2 },
+      columnStyles: {
+        0: { cellWidth: 10 },
+        1: { cellWidth: 25 },
+        2: { cellWidth: 70 }, // ✅ Descripción más ancha
+        3: { cellWidth: 25 },
+        4: { cellWidth: 25 },
+        5: { cellWidth: 30 }
+      }
     });
 
-    // Totales
     const finalY = doc.lastAutoTable.finalY + 10;
     doc.setFontSize(11);
     doc.text(`Subtotal Stock: Q${subtotalStock.toLocaleString("es", {minimumFractionDigits: 2})}`, 14, finalY);
     doc.text(`Subtotal Importación: Q${subtotalImport.toLocaleString("es", {minimumFractionDigits: 2})}`, 14, finalY + 7);
+    
+    if (descuentoMonto > 0) {
+      doc.setTextColor(220, 38, 38);
+      doc.text(`Descuento: -Q${descuentoMonto.toLocaleString("es", {minimumFractionDigits: 2})}`, 14, finalY + 14);
+      doc.setTextColor(0);
+    }
+    
     doc.setFontSize(13);
     doc.setTextColor(197, 165, 114);
-    doc.text(`TOTAL: Q${total.toLocaleString("es", {minimumFractionDigits: 2})}`, 14, finalY + 16);
+    doc.text(`TOTAL: Q${total.toLocaleString("es", {minimumFractionDigits: 2})}`, 14, finalY + (descuentoMonto > 0 ? 24 : 16));
     doc.setFontSize(11);
     doc.setTextColor(0);
-    doc.text(`Anticipo 50%: Q${anticipo.toLocaleString("es", {minimumFractionDigits: 2})}`, 14, finalY + 24);
-    doc.text(`Saldo: Q${saldo.toLocaleString("es", {minimumFractionDigits: 2})}`, 14, finalY + 31);
+    
+    const yPos = finalY + (descuentoMonto > 0 ? 32 : 24);
+    
+    // ✅ MOSTRAR REFERENCIA DE 50% (solo informativo)
+    doc.setFontSize(10);
+    doc.setTextColor(100);
+    doc.text(`Anticipo sugerido (50%): Q${anticipo50.toLocaleString("es", {minimumFractionDigits: 2})}`, 14, yPos);
+    
+    // ✅ MOSTRAR ABONO REAL PAGADO
+    doc.setFontSize(11);
+    doc.setTextColor(5, 150, 105);
+    doc.text(`Abono pagado: Q${abonoPagado.toLocaleString("es", {minimumFractionDigits: 2})}`, 14, yPos + 8);
+    
+    // ✅ MOSTRAR SALDO RESTANTE
+    doc.setTextColor(saldo === 0 ? 5 : 217, saldo === 0 ? 150 : 119, saldo === 0 ? 105 : 6);
+    doc.text(`Saldo restante: Q${saldo.toLocaleString("es", {minimumFractionDigits: 2})}`, 14, yPos + 16);
+    
+    if (pagadoTotalidad) {
+      doc.setTextColor(5, 150, 105);
+      doc.setFontSize(12);
+      doc.text("✓ PAGADO EN SU TOTALIDAD", 14, yPos + 26);
+      doc.setTextColor(0);
+      doc.setFontSize(11);
+    }
 
-    // Condiciones
     doc.setFontSize(9);
     doc.setTextColor(100);
-    doc.text("Condiciones de pago:", 14, finalY + 42);
-    doc.text("• 50% de anticipo para iniciar el pedido", 14, finalY + 48);
-    doc.text("• 50% contra entrega", 14, finalY + 54);
-    doc.text("• Stock: entrega inmediata", 14, finalY + 60);
-    doc.text("• Importación: según tiempo indicado en tabla", 14, finalY + 66);
+    doc.text("Condiciones de pago:", 14, yPos + 36);
+    doc.text("• 50% de anticipo para iniciar el pedido", 14, yPos + 42);
+    doc.text("• 50% contra entrega", 14, yPos + 48);
+    doc.text("• Stock: entrega inmediata", 14, yPos + 54);
+    doc.text("• Importación: según tiempo indicado en tabla", 14, yPos + 60);
 
     doc.save(`Proforma_${cliente.nombre.replace(/\s+/g, "_")}.pdf`);
     toast.success("PDF generado");
@@ -119,10 +163,20 @@ export default function ProformaImportacion() {
     if (items.length === 0) return toast.error("Agrega al menos una máquina");
     setSaving(true);
     try {
-      await api.post("/proformas", { cliente, items });
+      await api.post("/proformas", { 
+        cliente, 
+        items,
+        descuento: { tipo: descuentoTipo, valor: descuentoValor, monto: descuentoMonto },
+        abono_pagado: abonoPagado,
+        total: total,
+        saldo: saldo,
+        pagado_totalidad: pagadoTotalidad
+      });
       toast.success("Proforma guardada");
       setCliente({ nombre: "", telefono: "", direccion: "" });
       setItems([]);
+      setDescuentoValor(0);
+      setAbonoPagado(0);
     } catch (e) {
       console.error("Error guardando proforma:", e);
       toast.error("Error al guardar");
@@ -137,7 +191,6 @@ export default function ProformaImportacion() {
           💎 Proformas de Importación
         </h1>
 
-        {/* Datos del cliente */}
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mb-6">
           <h2 className="text-sm uppercase tracking-widest text-zinc-400 mb-3 font-bold">Datos del Cliente</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -162,7 +215,6 @@ export default function ProformaImportacion() {
           </div>
         </div>
 
-        {/* Máquinas */}
         <div className="space-y-4 mb-6">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm uppercase tracking-widest text-zinc-400 font-bold">Máquinas</h2>
@@ -190,10 +242,14 @@ export default function ProformaImportacion() {
                   className="bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:border-[#c5a572]/50 outline-none"
                 />
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   placeholder="Precio (Q)"
-                  value={item.precio_q || ""}
-                  onChange={(e) => updateItem(idx, "precio_q", parseFloat(e.target.value) || 0)}
+                  value={item.precio_q === 0 ? "" : item.precio_q}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/[^0-9.]/g, "");
+                    updateItem(idx, "precio_q", val === "" ? 0 : parseFloat(val));
+                  }}
                   className="bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:border-[#c5a572]/50 outline-none"
                 />
               </div>
@@ -245,7 +301,62 @@ export default function ProformaImportacion() {
           )}
         </div>
 
-        {/* Totales */}
+        {subtotal > 0 && (
+          <div className="bg-zinc-900 border border-red-900/30 rounded-2xl p-5 mb-6">
+            <h2 className="text-sm uppercase tracking-widest text-red-400 mb-3 font-bold flex items-center gap-2">
+              <Percent className="w-4 h-4" /> Descuento (opcional)
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="md:col-span-1">
+                <label className="text-xs text-zinc-400 mb-1 block">Tipo de descuento</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => setDescuentoTipo("porcentaje")}
+                    className={`py-2.5 rounded-lg border-2 transition text-sm ${
+                      descuentoTipo === "porcentaje"
+                        ? "bg-red-900/30 border-red-700 text-red-300"
+                        : "border-zinc-700 text-zinc-400"
+                    }`}
+                  >
+                    % Porcentaje
+                  </button>
+                  <button
+                    onClick={() => setDescuentoTipo("monto")}
+                    className={`py-2.5 rounded-lg border-2 transition text-sm ${
+                      descuentoTipo === "monto"
+                        ? "bg-red-900/30 border-red-700 text-red-300"
+                        : "border-zinc-700 text-zinc-400"
+                    }`}
+                  >
+                    $ Monto fijo
+                  </button>
+                </div>
+              </div>
+              <div className="md:col-span-2">
+                <label className="text-xs text-zinc-400 mb-1 block">
+                  {descuentoTipo === "porcentaje" ? "Porcentaje (%)" : "Monto (Q)"}
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder={descuentoTipo === "porcentaje" ? "Ej: 10" : "Ej: 500"}
+                  value={descuentoValor === 0 ? "" : descuentoValor}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/[^0-9.]/g, "");
+                    setDescuentoValor(val === "" ? 0 : parseFloat(val));
+                  }}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:border-red-700/50 outline-none"
+                />
+              </div>
+            </div>
+            {descuentoMonto > 0 && (
+              <div className="mt-3 text-sm text-red-400 font-bold">
+                Descuento aplicado: -Q{descuentoMonto.toLocaleString("es", { minimumFractionDigits: 2 })}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="bg-zinc-900 border border-[#c5a572]/30 rounded-2xl p-5 mb-6">
           <div className="space-y-2">
             <div className="flex justify-between text-sm text-zinc-400">
@@ -256,23 +367,72 @@ export default function ProformaImportacion() {
               <span>Subtotal Importación</span>
               <span>Q{subtotalImport.toLocaleString("es", { minimumFractionDigits: 2 })}</span>
             </div>
+            {descuentoMonto > 0 && (
+              <div className="flex justify-between text-sm text-red-400 font-bold">
+                <span>Descuento</span>
+                <span>-Q{descuentoMonto.toLocaleString("es", { minimumFractionDigits: 2 })}</span>
+              </div>
+            )}
             <div className="border-t border-zinc-800 my-2"></div>
             <div className="flex justify-between text-lg font-bold" style={{ color: "var(--m-gold, #c5a572)" }}>
               <span>TOTAL</span>
               <span>Q{total.toLocaleString("es", { minimumFractionDigits: 2 })}</span>
             </div>
-            <div className="flex justify-between text-sm text-zinc-300">
-              <span>Anticipo 50%</span>
-              <span>Q{anticipo.toLocaleString("es", { minimumFractionDigits: 2 })}</span>
-            </div>
-            <div className="flex justify-between text-sm text-zinc-300">
-              <span>Saldo a pagar</span>
-              <span>Q{saldo.toLocaleString("es", { minimumFractionDigits: 2 })}</span>
+            <div className="flex justify-between text-sm text-zinc-500 italic">
+              <span>Anticipo sugerido (50%)</span>
+              <span>Q{anticipo50.toLocaleString("es", { minimumFractionDigits: 2 })}</span>
             </div>
           </div>
         </div>
 
-        {/* Botones */}
+        {total > 0 && (
+          <div className="bg-zinc-900 border border-emerald-900/30 rounded-2xl p-5 mb-6">
+            <h2 className="text-sm uppercase tracking-widest text-emerald-400 mb-3 font-bold flex items-center gap-2">
+              <DollarSign className="w-4 h-4" /> Pagos y Abonos
+            </h2>
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs text-zinc-400 mb-1 block">Abono pagado por el cliente (Q)</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Ej: 18000"
+                  value={abonoPagado === 0 ? "" : abonoPagado}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/[^0-9.]/g, "");
+                    setAbonoPagado(val === "" ? 0 : parseFloat(val));
+                  }}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:border-emerald-700/50 outline-none"
+                />
+                <p className="text-[10px] text-zinc-500 mt-1">
+                  Ingresa el monto real que el cliente adelantó (puede ser diferente al 50%)
+                </p>
+              </div>
+              
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-zinc-800">
+                <div className="bg-zinc-950 rounded-lg p-3">
+                  <div className="text-xs text-zinc-500 mb-1">Abono pagado</div>
+                  <div className="text-lg font-bold text-emerald-400">
+                    Q{abonoPagado.toLocaleString("es", { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+                <div className="bg-zinc-950 rounded-lg p-3">
+                  <div className="text-xs text-zinc-500 mb-1">Saldo restante</div>
+                  <div className={`text-lg font-bold ${saldo === 0 ? "text-emerald-400" : "text-amber-400"}`}>
+                    Q{saldo.toLocaleString("es", { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+              </div>
+
+              {pagadoTotalidad && (
+                <div className="bg-emerald-900/20 border border-emerald-700/50 rounded-lg p-3 text-center">
+                  <div className="text-emerald-400 font-bold text-sm">✓ PAGADO EN SU TOTALIDAD</div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col md:flex-row gap-3">
           <button
             onClick={generatePDF}
