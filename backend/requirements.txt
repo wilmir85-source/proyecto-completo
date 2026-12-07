@@ -1,7 +1,6 @@
 fastapi
 uvicorn
-pymongo
-motor
+oracledb
 python-dotenv
 PyJWT
 bcrypt
