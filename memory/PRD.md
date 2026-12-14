@@ -48,3 +48,8 @@ admin, ventas (staff: see money), trabajador (no money).
 - Proformas: ProformaPDF.jsx (Descargar PDF via blob + iOS fallback, Enviar por WhatsApp via navigator.share files / wa.me fallback), lib/pdfShare.js, vigencia_dias/fecha_vigencia, draft in localStorage "proforma_borrador" (includes saved doc → no duplicates), SavedProformas list. html2canvas not installed (jsPDF already present).
 - Receipts: routes_receipts.py (REC-NNNN via counters, entrega only if stage Entregado, cancelacion only if is_archived, signature PNG dataURL ≤400KB stored in Mongo), ReceiptGenerator.jsx + SignaturePad.jsx + lib/receiptPdf.js, /recibos page + nav. Global FAB hidden on /moldes, /proformas, /recibos.
 - Known: /historial shows only archived (cancelled) orders despite label "Pedidos entregados"; delivered orders are in the board's Entregado column.
+
+## 2026-12-14 — GitHub: PR #9 (fix-final-v3 → main)
+- Repo wilmir85-source/proyecto-completo (main 2fbe84d) differs from /app workspace; fixes ported onto main in /root/repo (branch fix-final-v3, also local fix-notas-y-rutas-v2 not pushed).
+- PR #9 open, mergeable clean, Vercel preview success. 19 files; html2canvas added to package.json (lock line only).
+- Tested on local build (frontend :3005, backend :8002, DB mj_main_test) — iteration_14 all pass.
