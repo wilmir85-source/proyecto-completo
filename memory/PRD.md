@@ -59,3 +59,9 @@ admin, ventas (staff: see money), trabajador (no money).
 - Work order PDF: header "Folio MJ-XXXX" + filename orden_MJ-XXXX_cliente.pdf.
 - Receipts: after generating, dialog shows WhatsApp send; per-receipt WhatsApp in dialog list and /recibos; GET /receipts/{id} falls back to order phone.
 - Tested iteration_15 (local build :3005/:8002) all pass + fixes.
+
+## 2026-12-14 — Repo fix-final-v3: 3rd commit (local, not pushed)
+- money() in lib/stages.js → "Q 10,000.00" everywhere; backend PDF/history/Jarvis strings "Q {x:,.2f}".
+- POST /api/proformas/{id}/convertir: atomic claim (convirtiendo flag), creates order via op_create_order + op_add_abono(anticipo_50), links client by name or phone, proforma gets pedido_id/folio, estado Aceptada; UI locks converted proforma (banner + Nueva proforma).
+- GET /api/clients/{cid}/documentos + ClientDocuments in ClientProfile (receipts download/WhatsApp, proformas open via /proformas?id=).
+- Tested iterations 16–18 on local build. Known pre-existing: Cobros KPIs include archived orders (routes_misc all_orders).
