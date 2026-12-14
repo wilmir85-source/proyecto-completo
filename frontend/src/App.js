@@ -26,6 +26,7 @@ import Moldes from "@/pages/Moldes";
 import CatalogoPublico from "@/pages/CatalogoPublico";
 import Solicitudes from "@/pages/Solicitudes";
 import ProformaImportacion from "@/pages/ProformaImportacion";
+import Recibos from "@/pages/Recibos";
 import Requisiciones from "@/pages/Requisiciones";
 import { Loader2 } from "lucide-react";
 
@@ -97,6 +98,7 @@ export default function App() {
             <Route path="/requisiciones" element={<Requisiciones />} />
             <Route path="/requisiciones/:id" element={<Requisiciones />} />
             <Route path="/moldes" element={<MoldesGate><Moldes /></MoldesGate>} />
+            <Route path="/recibos" element={<RoleGate roles={ADMIN_VENTAS}><Recibos /></RoleGate>} />
             <Route path="/proformas" element={<RoleGate roles={ADMIN_VENTAS}><ProformaImportacion /></RoleGate>} />
             <Route path="/solicitudes" element={<RoleGate roles={ADMIN_VENTAS}><Solicitudes /></RoleGate>} />
           </Route>

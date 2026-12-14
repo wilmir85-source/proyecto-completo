@@ -14,7 +14,7 @@ export const conditionsText = (items) => {
 };
 export const deliveryOf = (i) => (i.tipo === "importacion" ? `Importación · ${i.tiempo_entrega || "por confirmar"}` : "Disponible (Stock)");
 
-const logoPng = () => new Promise((resolve) => {
+export const logoPng = () => new Promise((resolve) => {
   const img = new Image();
   img.onload = () => {
     const c = document.createElement("canvas");
@@ -28,7 +28,7 @@ const logoPng = () => new Promise((resolve) => {
 
 const GOLD = [176, 128, 51];
 
-export const buildProformaPdf = async ({ numero, fecha, cliente, items }) => {
+export const buildProformaPdf = async ({ numero, fecha, vigencia, cliente, items }) => {
   const doc = new jsPDF({ unit: "mm", format: "letter" });
   const W = doc.internal.pageSize.getWidth();
   const logo = await logoPng();
@@ -41,6 +41,7 @@ export const buildProformaPdf = async ({ numero, fecha, cliente, items }) => {
   doc.text(numero, W - 15, 20, { align: "right" });
   doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(110);
   doc.text(`Fecha: ${new Date(fecha).toLocaleDateString("es-GT")}`, W - 15, 26, { align: "right" });
+  if (vigencia) doc.text(`Válida hasta: ${new Date(vigencia).toLocaleDateString("es-GT")}`, W - 15, 31, { align: "right" });
   doc.setDrawColor(...GOLD); doc.setLineWidth(0.6); doc.line(15, 38, W - 15, 38);
 
   doc.setFontSize(10); doc.setTextColor(30, 26, 20);

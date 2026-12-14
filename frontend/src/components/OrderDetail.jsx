@@ -14,6 +14,8 @@ import { OrderHistory } from "@/components/OrderHistory";
 import { PdfButton } from "@/components/PdfButton";
 import { ShareButton } from "@/components/ShareButton";
 import { OrderMoldCard } from "@/components/OrderMoldCard";
+import { ClientSpecs } from "@/components/ClientSpecs";
+import { ReceiptGenerator } from "@/components/ReceiptGenerator";
 import { DueBadge, StageBadge } from "@/components/Badges";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -22,8 +24,7 @@ import { Trash2, CheckCircle2, X } from "lucide-react";
 // Separador elegante (hilo de oro)
 const Section = ({ children }) => <div className="border-t border-[#c5a572]/20 pt-4 mt-2">{children}</div>;
 
-const SPEC_FIELDS = [["metal", "Metal"], ["peso_metal", "Peso (g)"], ["piedra", "Tipo de piedra"], ["cantidad_piedras", "Cantidad de piedras"],
-  ["medida_talla", "Medida / talla"], ["grabado", "Grabado"], ["correo_cliente", "Correo del cliente"]];
+const SPEC_FIELDS = [["correo_cliente", "Correo del cliente"]];
 
 const Specs = ({ order, staff }) => {
   const rows = SPEC_FIELDS.filter(([k]) => order[k] !== undefined && order[k] !== null && order[k] !== "");
@@ -31,7 +32,7 @@ const Specs = ({ order, staff }) => {
   if (!rows.length) return null;
   return (
     <div data-testid="detail-specs">
-      <div className="text-xs uppercase tracking-widest text-zinc-400 mb-2">Especificaciones técnicas</div>
+      <div className="text-xs uppercase tracking-widest text-zinc-400 mb-2">Otros datos</div>
       <dl className="grid grid-cols-2 gap-2">
         {rows.map(([k, l]) => (
           <div key={k} className="bg-white/5 border border-white/5 rounded-lg p-2.5 min-w-0">
@@ -95,9 +96,9 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                 <DueBadge status={order.estado_entrega} testid="detail-due-status" />
                 <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
               </div>
-              
+
+              <ClientSpecs order={order} />
               <RouteBlock order={order} />
-              <p className="text-sm text-zinc-300 bg-white/5 p-3 rounded-lg border border-white/5 break-words">{order.descripcion}</p>
               <Specs order={order} staff={staff} />
               {order.molde_id && <OrderMoldCard moldId={order.molde_id} />}
               
@@ -107,11 +108,11 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                 {order.creado_por && <span>Creado por: <span className="text-zinc-200">{order.creado_por}</span></span>}
               </div>
               
-              {order.notas && <p className="text-xs text-zinc-400 italic">Nota: {order.notas}</p>}
               
               <div className="flex flex-col gap-2 min-w-0 [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-[48px] [&_button]:py-3 [&_button]:text-center [&_a]:whitespace-normal [&_a]:h-auto [&_a]:min-h-[48px]" data-testid="detail-actions">
                 {canEdit && <PdfButton order={order} />}
                 {staff && <ShareButton order={order} />}
+                {staff && (order.stage === "Entregado" || order.is_archived) && <ReceiptGenerator order={order} />}
               </div>
               
               <div className="flex flex-col gap-3 mt-4 pt-4 border-t border-[#c5a572]/20">

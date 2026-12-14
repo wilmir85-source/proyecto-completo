@@ -1,3 +1,4 @@
+import { cleanNotes } from "@/lib/orderNotes";
 import { Trash2, Clock, AlertTriangle, Gem, PauseCircle } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DUE_STYLES, fileUrl, fmtDate, money, stageOptions } from "@/lib/stages";
@@ -43,6 +44,7 @@ export const OrderCard = ({ order: o, canEdit, canDelete, onOpen, onMove, onDele
         </div>
         <div className="font-semibold text-base md:text-sm truncate text-zinc-100">{o.cliente}</div>
         <div className="text-sm text-zinc-300 mt-0.5 line-clamp-2 leading-relaxed">{o.descripcion}</div>
+        {cleanNotes(o.notas) && <div className="mt-1.5 text-sm leading-snug line-clamp-2 rounded-md bg-[#FFF9E6] text-[#5a1d16] border-l-[3px] border-[#C0392B] px-2 py-1" data-testid={`card-notes-${o.id}`}>📋 {cleanNotes(o.notas)}</div>}
       </div>
       {canDelete && (
         <button onClick={(e) => { e.stopPropagation(); onDelete(); }} className="text-zinc-400 hover:text-red-400 bg-white/5 hover:bg-red-500/20 w-11 h-11 flex items-center justify-center rounded-full md:opacity-0 group-hover:opacity-100 transition-all" data-testid={`btn-delete-${o.id}`}>

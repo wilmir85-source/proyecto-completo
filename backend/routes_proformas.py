@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -26,6 +26,7 @@ class Item(BaseModel):
 class ProformaIn(BaseModel):
     cliente: Cliente
     items: List[Item] = Field(min_length=1)
+    vigencia_dias: int = Field(default=15, ge=1, le=365)
 
 
 def year():
@@ -50,7 +51,9 @@ async def create_proforma(payload: ProformaIn, user=staff):
     items = [{**i.model_dump(), "tiempo_entrega": (i.tiempo_entrega or "").strip() if i.tipo == "importacion" else ""} for i in payload.items]
     total = round(sum(i["precio_q"] for i in items), 2)
     anticipo = round(total / 2, 2)
-    doc = {"id": new_id(), "numero_proforma": fmt(y, c["seq"]), "fecha_creacion": datetime.now(timezone.utc).isoformat(),
+    ahora = datetime.now(timezone.utc)
+    doc = {"id": new_id(), "numero_proforma": fmt(y, c["seq"]), "fecha_creacion": ahora.isoformat(),
+           "vigencia_dias": payload.vigencia_dias, "fecha_vigencia": (ahora + timedelta(days=payload.vigencia_dias)).isoformat(),
            "cliente": payload.cliente.model_dump(), "items": items, "total_general": total, "anticipo_50": anticipo,
            "saldo_pagar": round(total - anticipo, 2), "creado_por": user["name"]}
     await db.proformas.insert_one(doc)

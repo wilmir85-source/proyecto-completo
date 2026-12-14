@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { Plus, Trash2, Eye, FileDown, Loader2, X, Package, Plane } from "lucide-react";
-import { buildProformaPdf, totals, money, conditionsText, deliveryOf } from "@/lib/proformaPdf";
+import { Plus, Trash2, Eye, X, Package, Plane } from "lucide-react";
+import { totals, money, conditionsText, deliveryOf } from "@/lib/proformaPdf";
+import { ProformaPDF } from "@/components/ProformaPDF";
+import { SavedProformas } from "@/components/SavedProformas";
 
 const field = "w-full min-h-[48px] rounded-xl border border-[var(--m-border)] bg-[var(--m-inset)] px-3 text-base text-[var(--m-text)] placeholder:text-[var(--m-muted)]/70 focus:outline-none focus:border-[#c5a572] focus:ring-2 focus:ring-[#c5a572]/20 transition-colors";
+const DRAFT_KEY = "proforma_borrador";
 const newItem = () => ({ key: Math.random().toString(36).slice(2), nombre: "", descripcion: "", precio_q: "", tipo: "stock", tiempo_entrega: "" });
 const L = ({ t, children }) => <label className="block space-y-1.5"><span className="text-xs font-medium text-[var(--m-muted)]">{t}</span>{children}</label>;
 
@@ -41,7 +44,7 @@ const Totals = ({ t }) => (
   </div>
 );
 
-const Preview = ({ data, onClose, onPdf, busy }) => {
+const Preview = ({ data, onClose, ensureSaved }) => {
   const t = totals(data.items);
   return (
     <div className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-6" onClick={onClose} data-testid="proforma-preview">
@@ -49,14 +52,13 @@ const Preview = ({ data, onClose, onPdf, busy }) => {
         <div className="sticky top-0 flex justify-between items-center gap-2 px-5 py-3 bg-white/95 backdrop-blur border-b border-stone-200">
           <span className="text-sm font-semibold text-stone-500">Vista previa del PDF</span>
           <div className="flex gap-2">
-            <button type="button" onClick={onPdf} disabled={busy} className="btn-gold min-h-[44px] px-4 rounded-xl text-sm font-semibold flex items-center gap-1.5" data-testid="btn-preview-pdf">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />} PDF</button>
             <button type="button" onClick={onClose} aria-label="Cerrar" className="w-11 h-11 rounded-full bg-stone-100 flex items-center justify-center" data-testid="btn-preview-close"><X className="w-5 h-5" /></button>
           </div>
         </div>
         <div className="p-5 sm:p-10 space-y-6 text-sm">
           <div className="flex justify-between gap-4 border-b-2 border-[#b08033] pb-4">
             <div className="flex items-center gap-3"><img src="/logo.svg" alt="Mundo de Joyas" className="w-14 h-14" /><div><div className="font-bold text-lg sm:text-xl">MUNDO DE JOYAS</div><div className="text-xs text-stone-500">Proforma de maquinaria</div></div></div>
-            <div className="text-right"><div className="font-bold text-[#b08033]">{data.numero}</div><div className="text-xs text-stone-500">{new Date(data.fecha).toLocaleDateString("es-GT")}</div></div>
+            <div className="text-right"><div className="font-bold text-[#b08033]">{data.numero}</div><div className="text-xs text-stone-500">{new Date(data.fecha).toLocaleDateString("es-GT")}</div><div className="text-xs text-stone-500" data-testid="preview-vigencia">Válida hasta: {new Date(data.vigencia).toLocaleDateString("es-GT")}</div></div>
           </div>
           <div><div className="font-bold">Cliente</div><div>{data.cliente.nombre || "—"}</div>{data.cliente.telefono && <div>Tel: {data.cliente.telefono}</div>}{data.cliente.direccion && <div>Dirección: {data.cliente.direccion}</div>}</div>
           <div className="overflow-x-auto"><table className="w-full min-w-[520px] border-collapse">
@@ -66,6 +68,7 @@ const Preview = ({ data, onClose, onPdf, busy }) => {
           </table></div>
           <div><div className="font-bold">Condiciones</div>{conditionsText(data.items).map((l) => <p key={l}>{l}</p>)}</div>
         </div>
+        <div className="sticky bottom-0 bg-white/95 backdrop-blur border-t border-stone-200 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"><ProformaPDF ensureSaved={ensureSaved} /></div>
       </div>
     </div>
   );
@@ -73,13 +76,16 @@ const Preview = ({ data, onClose, onPdf, busy }) => {
 
 export default function ProformaImportacion() {
   const [numero, setNumero] = useState("PROF-…");
-  const [cliente, setCliente] = useState({ nombre: "", telefono: "", direccion: "" });
-  const [items, setItems] = useState([newItem()]);
+  const draft = useMemo(() => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)) || {}; } catch { return {}; } }, []);
+  const [cliente, setCliente] = useState(draft.cliente || { nombre: "", telefono: "", direccion: "" });
+  const [items, setItems] = useState(draft.items?.length ? draft.items : [newItem()]);
+  const [vigencia, setVigencia] = useState(draft.vigencia || 15);
+  const [listKey, setListKey] = useState(0);
   const [saved, setSaved] = useState(null);
   const [preview, setPreview] = useState(false);
-  const [busy, setBusy] = useState(false);
   const loadNext = () => api.get("/proformas/siguiente").then((r) => setNumero(r.data.numero_proforma)).catch(() => {});
   useEffect(() => { loadNext(); }, []);
+  useEffect(() => { localStorage.setItem(DRAFT_KEY, JSON.stringify({ cliente, items, vigencia })); }, [cliente, items, vigencia]);
   const t = useMemo(() => totals(items), [items]);
   const edit = (fn) => { fn(); setSaved(null); };
   const valid = () => {
@@ -88,23 +94,21 @@ export default function ProformaImportacion() {
     if (items.some((i) => i.precio_q === "" || parseFloat(i.precio_q) < 0)) return "Revisa los precios";
     return "";
   };
-  const generate = async () => {
+  const ensureSaved = async () => {
+    if (saved) return saved;
     const err = valid();
-    if (err) return toast.error(err);
-    setBusy(true);
-    try {
-      let p = saved;
-      if (!p) {
-        const { data } = await api.post("/proformas", { cliente, items: items.map(({ key, ...i }) => ({ ...i, precio_q: parseFloat(i.precio_q) })) });
-        p = data; setSaved(data); setNumero(data.numero_proforma);
-      }
-      const doc = await buildProformaPdf({ numero: p.numero_proforma, fecha: p.fecha_creacion, cliente: p.cliente, items: p.items });
-      doc.save(`${p.numero_proforma}.pdf`);
-      toast.success(`Proforma ${p.numero_proforma} guardada`);
-    } catch (e) { toast.error(e.response?.data?.detail?.[0]?.msg || e.response?.data?.detail || "No se pudo generar el PDF"); }
-    setBusy(false);
+    if (err) { toast.error(err); return null; }
+    const { data } = await api.post("/proformas", { cliente, vigencia_dias: parseInt(vigencia, 10) || 15, items: items.map(({ key, ...i }) => ({ ...i, precio_q: parseFloat(i.precio_q) })) });
+    setSaved(data); setNumero(data.numero_proforma); setListKey((k) => k + 1);
+    toast.success(`Proforma ${data.numero_proforma} guardada`);
+    return data;
   };
-  const reset = () => { setCliente({ nombre: "", telefono: "", direccion: "" }); setItems([newItem()]); setSaved(null); loadNext(); };
+  const open = (p) => {
+    setCliente(p.cliente); setVigencia(p.vigencia_dias || 15); setNumero(p.numero_proforma);
+    setItems(p.items.map((i) => ({ ...newItem(), ...i, precio_q: String(i.precio_q) }))); setSaved(p);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const reset = () => { setCliente({ nombre: "", telefono: "", direccion: "" }); setItems([newItem()]); setVigencia(15); setSaved(null); loadNext(); };
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6 pb-44 lg:pb-12 text-[var(--m-text)]" data-testid="proforma-page">
@@ -117,10 +121,11 @@ export default function ProformaImportacion() {
 
       <section className="mt-6 space-y-3">
         <h2 className="text-xs uppercase tracking-[0.22em] text-[var(--m-gold)]">Datos del cliente</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[["nombre", "Nombre", "Nombre completo"], ["telefono", "Teléfono", "Ej. 5555 1234"], ["direccion", "Dirección", "Ciudad, zona…"]].map(([k, l, ph]) => (
             <L key={k} t={l}><input className={field} value={cliente[k]} placeholder={ph} type={k === "telefono" ? "tel" : "text"} onChange={(e) => edit(() => setCliente((c) => ({ ...c, [k]: e.target.value })))} data-testid={`input-cliente-${k}`} /></L>
           ))}
+          <L t="Vigencia (días)"><input className={field} type="number" min="1" max="365" inputMode="numeric" value={vigencia} onChange={(e) => edit(() => setVigencia(e.target.value))} data-testid="input-vigencia" /></L>
         </div>
       </section>
 
@@ -137,11 +142,13 @@ export default function ProformaImportacion() {
         <Totals t={t} />
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-3">
           <button type="button" onClick={() => { const e = valid(); e ? toast.error(e) : setPreview(true); }} className="min-h-[56px] rounded-2xl border border-[#c5a572]/50 text-[var(--m-gold)] font-semibold flex items-center justify-center gap-2 hover:bg-[#c5a572]/10" data-testid="btn-preview"><Eye className="w-5 h-5" /> Previsualizar</button>
-          <button type="button" onClick={generate} disabled={busy} className="btn-gold min-h-[56px] rounded-2xl font-semibold flex items-center justify-center gap-2 disabled:opacity-60" data-testid="btn-generate-pdf">{busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <FileDown className="w-5 h-5" />} Generar PDF</button>
+          <ProformaPDF ensureSaved={ensureSaved} className="sm:col-span-2 md:col-span-1 !grid-cols-1 sm:!grid-cols-2 md:!grid-cols-1 xl:!grid-cols-2" />
         </div>
       </section>
 
-      {preview && <Preview data={{ numero: saved?.numero_proforma || numero, fecha: saved?.fecha_creacion || new Date().toISOString(), cliente, items }} onClose={() => setPreview(false)} onPdf={generate} busy={busy} />}
+      <SavedProformas key={listKey} onOpen={open} currentId={saved?.id} />
+
+      {preview && <Preview data={{ numero: saved?.numero_proforma || numero, fecha: saved?.fecha_creacion || new Date().toISOString(), vigencia: saved?.fecha_vigencia || new Date(Date.now() + (parseInt(vigencia, 10) || 15) * 864e5).toISOString(), cliente, items }} onClose={() => setPreview(false)} ensureSaved={ensureSaved} />}
     </div>
   );
 }

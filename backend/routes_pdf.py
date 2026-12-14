@@ -12,7 +12,7 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
-from core import logger, get_object, current_user, enrich_order, parse_dt, shrink_image, can_work_on
+from core import logger, get_object, current_user, enrich_order, parse_dt, shrink_image, can_work_on, ROUTE_TAG_RX
 from routes_orders import get_order_or_404
 from routes_settings import get_settings
 
@@ -83,6 +83,39 @@ def photo_grid(buffers, width):
     return t
 
 
+SPEC_TITLE = ParagraphStyle("spec_t", fontName="Helvetica-Bold", fontSize=15, textColor=colors.HexColor("#922B21"), leading=19)
+SPEC_DESC = ParagraphStyle("spec_d", fontName="Helvetica-Bold", fontSize=14, textColor=colors.black, leading=20)
+SPEC_BODY = ParagraphStyle("spec_b", fontName="Helvetica", fontSize=13, textColor=colors.black, leading=19)
+
+
+def clean_notes(n):
+    return ROUTE_TAG_RX.sub("", n or "").strip()
+
+
+def client_specs_box(o, width):
+    rows = [Paragraph("ESPECIFICACIONES DEL CLIENTE", SPEC_TITLE)]
+    if o.get("descripcion"):
+        rows.append(Paragraph(esc(o["descripcion"]), SPEC_DESC))
+    peso = f"{o['peso_metal']} g" if o.get("peso_metal") else None
+    for k, v in [("Metal", o.get("metal")), ("Piedra", o.get("piedra")), ("Cantidad de piedras", o.get("cantidad_piedras")),
+                 ("Medida / talla", o.get("medida_talla")), ("Peso", peso), ("Grabado", o.get("grabado"))]:
+        if v not in (None, ""):
+            rows.append(Paragraph(f"<b>{k}:</b> {esc(v)}", SPEC_BODY))
+    notas = clean_notes(o.get("notas"))
+    if notas:
+        rows.append(Paragraph(f"<b>Notas:</b> {esc(notas).replace(chr(10), '<br/>')}", SPEC_BODY))
+    ruta = enrich_order(dict(o)).get("ruta")
+    if ruta:
+        rows.append(Paragraph(f"<b>RUTA:</b> {esc(' > '.join(ruta))}", SPEC_BODY))
+    t = Table([[r] for r in rows], colWidths=[width])
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FFF3B0")),
+                           ("LINEBEFORE", (0, 0), (0, -1), 5, colors.HexColor("#C0392B")),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 14), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                           ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                           ("TOPPADDING", (0, 0), (-1, 0), 12), ("BOTTOMPADDING", (0, -1), (-1, -1), 12)]))
+    return t
+
+
 def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=letter, leftMargin=1.6 * cm, rightMargin=1.6 * cm,
@@ -101,14 +134,14 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
     
     peso = f"{o['peso_metal']} g" if o.get("peso_metal") else None
     
-    story = [head,
+    story = [head, Spacer(1, 0.35 * cm), client_specs_box(o, width),
              Paragraph("Datos del cliente", H2),
              kv_table([("Nombre", o.get("cliente")), ("Teléfono", o.get("telefono_cliente"))], [4 * cm, width - 4 * cm]),
              Paragraph("Detalles del trabajo", H2),
              kv_table([("Tipo de trabajo", o.get("tipo")), ("Descripción de la pieza", o.get("descripcion")), ("Metal", o.get("metal")),
                        ("Peso del metal", peso), ("Tipo de piedra", o.get("piedra")),
                        ("Joyero asignado", o.get("asignado_nombre")), ("Progreso", f"{o.get('progreso', 0)}%"),
-                       ("Notas", o.get("notas"))], [4 * cm, width - 4 * cm])]
+                       ("Notas", clean_notes(o.get("notas")))], [4 * cm, width - 4 * cm])]
 
     info = enrich_order(dict(o))
     if info.get("ruta"):
