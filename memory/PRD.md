@@ -84,3 +84,8 @@ admin, ventas (staff: see money), trabajador (no money).
 - Importaciones: ImportTimeline en el detalle del pedido + página /importaciones (admin/ventas o depto con "importa"), con llegada estimada y contadores.
 - Cron overdue-summary 8:00 America/Guatemala -> POST /api/cron/overdue-summary: cada trabajador recibe solo sus atrasos; admin/ventas por departamento.
 - iPhone: alertas solo con la app agregada a la pantalla de inicio (iOS 16.4+).
+
+## 2026-12-14 Varios equipos, aviso de llegada, importación retrasada (fix-notas-v2 0fbb61d)
+- users.push_devices (máx 10, por endpoint+vapid); push_subscription viejo se migra al suscribirse; envío paralelo a todos; 404/410 se eliminan.
+- ArrivalNotice (staff) en detalle de importación en «Lista en Taller»: WhatsApp wa.me con mensaje listo; POST /api/orders/{id}/aviso-llegada guarda aviso_llegada_at + historial; guarda teléfono si se escribe. Badge «Falta avisar al cliente» en /importaciones.
+- check_late_imports(): solo admin, 1 vez/día/pedido, al login, en /orders/overdue/check y en el cron de 8:00.

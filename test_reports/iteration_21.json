@@ -1,0 +1,29 @@
+{
+  "summary": "Iteration 21: tested alerts on several devices, the WhatsApp arrival notice and the late-import admin alert. Backend: 10 of 10 pytest tests pass, plus a manual script for the legacy migration. UI checked with Playwright (admin and maria). All requested flows work. Two minor frontend issues were found in ArrivalNotice.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ArrivalNotice", "issue": "The WhatsApp button never gets disabled when the phone is empty. waPhone('', '502') returns '502', so tel is never empty and disabled={!tel} never applies. Clicking with no phone opens wa.me/502 and still records the notice as sent.", "selector": "[data-testid='btn-arrival-whatsapp']", "priority": "MEDIUM"},
+      {"component": "ArrivalNotice", "issue": "A phone typed into arrival-notice-phone is not saved to the order (telefono_cliente). The input shows again next time, so staff must retype the number.", "selector": "[data-testid='arrival-notice-phone']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter21_multidevice_arrival_lateimport.py", "/app/test_reports/pytest/iter21.xml"],
+  "action_items": [
+    "ArrivalNotice: make tel empty when the phone has no digits, e.g. const d = phone.replace(/\\D/g,''); const tel = d ? waPhone(phone, cc) : ''",
+    "Optional: when staff type a phone in arrival-notice-phone, save it to the order (PUT telefono_cliente) or send it with POST aviso-llegada"
+  ],
+  "critical_code_review_comments": [
+    "When an import advances to 'Lista en Taller', its stage becomes 'Terminado'. That triggers progreso=100 and the history line '⚠ Terminado/Entregado con SALDO PENDIENTE' (existing behaviour). After that, avanzar returns 'Este pedido ya está terminado', so the 'Entregado' step cannot be reached with avanzar.",
+    "ArrivalNotice uses order.cliente.split(' '), which crashes if cliente is null. Not reachable now because cliente is required.",
+    "waPhone does not add the country code to an 8-digit local number that starts with '502'. Rare edge case.",
+    "There is no GET /api/orders/{id} endpoint (the test helper uses avanzar responses instead)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter21_multidevice_arrival_lateimport.py"],
+  "success_rate": {"backend": "100%", "frontend": "90% (all requested flows pass; button-disabled guard broken)"},
+  "seed_data_creation": "Registered TEST users test_push1/push2/push10/push404/legacy_<run>@example.com (no endpoint to delete users). Fake TEST push devices were removed from every user with $pull on endpoints matching TEST; 0 remain. Test import orders (MJ-0095..0104) were archived through DELETE. Inbox items 'Importación retrasada' for the TEST orders remain in the admin inbox.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with REACT_APP_BACKEND_URL and WEBHOOK_CRON_SECRET exported, using pytest -p no:xdist -o addopts=''. There is no GET /api/orders/{id}; read paso_actual from the POST /avanzar response (5 avanzar calls take a new import from Ventas to Lista en Taller). For a fake device that returns 404, use {BASE_URL}/api/TEST_nope as the endpoint with a real P-256 p256dh key. The UI can be opened at /pedidos?pedido=<id> or /importaciones; set the token in localStorage 'jarvis_token'. Verified: wa.me redirect phone=50255551234, arrival-notice-sent shows, pending badge disappears, maria sees no arrival-notice."
+}

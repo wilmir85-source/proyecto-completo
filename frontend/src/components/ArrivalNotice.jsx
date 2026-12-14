@@ -13,11 +13,17 @@ export const ArrivalNotice = ({ order, onChange }) => {
   const brand = useBrand();
   const [phone, setPhone] = useState(order.telefono_cliente || "");
   if (!atWorkshop(order)) return null;
-  const tel = waPhone(phone, brand.codigo_pais || "502");
+  const digits = phone.replace(/\D/g, "");
+  const tel = digits.length >= 8 ? waPhone(phone, brand.codigo_pais || "502") : "";
   const msg = `Hola ${order.cliente.split(" ")[0]}, ¡buenas noticias! Tu ${order.descripcion} ya llegó a nuestro taller de ${brand.nombre || "Mundo de Joyas"} (pedido ${order.folio}). Te escribimos para coordinar la entrega.`;
   const send = async () => {
+    if (!tel) return toast.error("Escribe el teléfono del cliente");
     window.open(`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`, "_blank");
-    try { await api.post(`/orders/${order.id}/aviso-llegada`); onChange?.(); } catch (e) { toast.error(apiError(e)); }
+    try {
+      if (phone !== (order.telefono_cliente || "")) await api.patch(`/orders/${order.id}`, { telefono_cliente: phone });
+      await api.post(`/orders/${order.id}/aviso-llegada`);
+      onChange?.();
+    } catch (e) { toast.error(apiError(e)); }
   };
   return (
     <div className="mt-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-3" data-testid="arrival-notice">
