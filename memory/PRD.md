@@ -42,3 +42,9 @@ admin, ventas (staff: see money), trabajador (no money).
 - New: backend/routes_proformas.py (POST/GET list/GET id + GET /siguiente; PROF-YYYY-NNN via db.counters; totals computed server-side; admin/ventas), frontend/src/pages/ProformaImportacion.jsx, frontend/src/lib/proformaPdf.js (jspdf + autotable, logo.svg→PNG).
 - One-line registrations: server.py router, App.js route /proformas, nav.js "Proformas".
 - PDF saves proforma first (once per unchanged form). Pending: list/reopen past proformas UI.
+
+## 2026-12-14 — 3 urgent fixes (tested iteration_13 + fixes)
+- Client specs: ClientSpecs.jsx (fixed #FFF9E6 box, red border, parsed "Clave: valor" notes, free notes, RUTA) at top of OrderDetail; lib/orderNotes.js strips [RUTA:] tag; OrderCard notes summary 14px+; work-order PDF yellow specs box on page 1 (routes_pdf.client_specs_box).
+- Proformas: ProformaPDF.jsx (Descargar PDF via blob + iOS fallback, Enviar por WhatsApp via navigator.share files / wa.me fallback), lib/pdfShare.js, vigencia_dias/fecha_vigencia, draft in localStorage "proforma_borrador" (includes saved doc → no duplicates), SavedProformas list. html2canvas not installed (jsPDF already present).
+- Receipts: routes_receipts.py (REC-NNNN via counters, entrega only if stage Entregado, cancelacion only if is_archived, signature PNG dataURL ≤400KB stored in Mongo), ReceiptGenerator.jsx + SignaturePad.jsx + lib/receiptPdf.js, /recibos page + nav. Global FAB hidden on /moldes, /proformas, /recibos.
+- Known: /historial shows only archived (cancelled) orders despite label "Pedidos entregados"; delivered orders are in the board's Entregado column.

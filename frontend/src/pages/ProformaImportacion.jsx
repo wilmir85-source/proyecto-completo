@@ -61,10 +61,10 @@ const Preview = ({ data, onClose, ensureSaved }) => {
             <div className="text-right"><div className="font-bold text-[#b08033]">{data.numero}</div><div className="text-xs text-stone-500">{new Date(data.fecha).toLocaleDateString("es-GT")}</div><div className="text-xs text-stone-500" data-testid="preview-vigencia">Válida hasta: {new Date(data.vigencia).toLocaleDateString("es-GT")}</div></div>
           </div>
           <div><div className="font-bold">Cliente</div><div>{data.cliente.nombre || "—"}</div>{data.cliente.telefono && <div>Tel: {data.cliente.telefono}</div>}{data.cliente.direccion && <div>Dirección: {data.cliente.direccion}</div>}</div>
-          <div className="overflow-x-auto"><table className="w-full min-w-[520px] border-collapse">
-            <thead><tr className="bg-stone-900 text-[#f0d391] text-left">{["#", "Máquina", "Descripción", "Entrega", "Precio"].map((h) => <th key={h} className="p-2 font-semibold">{h}</th>)}</tr></thead>
-            <tbody>{data.items.map((i, k) => <tr key={i.key} className="border-b border-stone-200"><td className="p-2">{k + 1}</td><td className="p-2">{i.nombre}</td><td className="p-2">{i.descripcion}</td><td className="p-2">{deliveryOf(i)}</td><td className="p-2 text-right whitespace-nowrap">{money(i.precio_q)}</td></tr>)}</tbody>
-            <tfoot className="font-bold bg-amber-50">{[["TOTAL GENERAL", t.total], ["ANTICIPO 50%", t.anticipo], ["SALDO A PAGAR", t.saldo]].map(([l, v]) => <tr key={l}><td colSpan={4} className="p-2 text-right">{l}</td><td className="p-2 text-right whitespace-nowrap">{money(v)}</td></tr>)}</tfoot>
+          <div className="overflow-x-auto"><table className="w-full border-collapse text-xs sm:text-sm">
+            <thead><tr className="bg-stone-900 text-[#f0d391] text-left">{["#", "Máquina", "Descripción", "Entrega", "Precio"].map((h) => <th key={h} className={`p-2 font-semibold ${h === "Descripción" ? "hidden sm:table-cell" : ""}`}>{h}</th>)}</tr></thead>
+            <tbody>{data.items.map((i, k) => <tr key={i.key} className="border-b border-stone-200"><td className="p-2">{k + 1}</td><td className="p-2">{i.nombre}<div className="sm:hidden text-stone-500">{i.descripcion}</div></td><td className="p-2 hidden sm:table-cell">{i.descripcion}</td><td className="p-2">{deliveryOf(i)}</td><td className="p-2 text-right whitespace-nowrap">{money(i.precio_q)}</td></tr>)}</tbody>
+            <tfoot className="font-bold bg-amber-50">{[["TOTAL GENERAL", t.total], ["ANTICIPO 50%", t.anticipo], ["SALDO A PAGAR", t.saldo]].map(([l, v]) => <tr key={l}><td colSpan={3} className="p-2 text-right sm:hidden">{l}</td><td colSpan={4} className="p-2 text-right hidden sm:table-cell">{l}</td><td className="p-2 text-right whitespace-nowrap">{money(v)}</td></tr>)}</tfoot>
           </table></div>
           <div><div className="font-bold">Condiciones</div>{conditionsText(data.items).map((l) => <p key={l}>{l}</p>)}</div>
         </div>
@@ -81,17 +81,19 @@ export default function ProformaImportacion() {
   const [items, setItems] = useState(draft.items?.length ? draft.items : [newItem()]);
   const [vigencia, setVigencia] = useState(draft.vigencia || 15);
   const [listKey, setListKey] = useState(0);
-  const [saved, setSaved] = useState(null);
+  const [saved, setSaved] = useState(draft.saved || null);
   const [preview, setPreview] = useState(false);
   const loadNext = () => api.get("/proformas/siguiente").then((r) => setNumero(r.data.numero_proforma)).catch(() => {});
-  useEffect(() => { loadNext(); }, []);
-  useEffect(() => { localStorage.setItem(DRAFT_KEY, JSON.stringify({ cliente, items, vigencia })); }, [cliente, items, vigencia]);
+  useEffect(() => { if (draft.saved) setNumero(draft.saved.numero_proforma); else loadNext(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { localStorage.setItem(DRAFT_KEY, JSON.stringify({ cliente, items, vigencia, saved })); }, [cliente, items, vigencia, saved]);
   const t = useMemo(() => totals(items), [items]);
   const edit = (fn) => { fn(); setSaved(null); };
   const valid = () => {
     if (!cliente.nombre.trim()) return "Escribe el nombre del cliente";
     if (items.some((i) => !i.nombre.trim())) return "Cada máquina necesita un nombre";
     if (items.some((i) => i.precio_q === "" || parseFloat(i.precio_q) < 0)) return "Revisa los precios";
+    const v = parseInt(vigencia, 10);
+    if (!(v >= 1 && v <= 365)) return "La vigencia debe ser entre 1 y 365 días";
     return "";
   };
   const ensureSaved = async () => {

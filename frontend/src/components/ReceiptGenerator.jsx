@@ -30,6 +30,8 @@ export const ReceiptGenerator = ({ order }) => {
   const [issued, setIssued] = useState([]);
   useEffect(() => { if (open) api.get("/receipts", { params: { order_id: order.id } }).then((r) => setIssued(r.data)).catch(() => {}); }, [open, order.id]);
   const generate = async () => {
+    const prev = issued.find((r) => r.tipo === tipo);
+    if (prev && !window.confirm(`Este pedido ya tiene el recibo ${prev.folio}. ¿Emitir uno nuevo con otro número?`)) return;
     setBusy(true);
     try {
       const { data } = await api.post("/receipts", { order_id: order.id, tipo, firma, firmante });
