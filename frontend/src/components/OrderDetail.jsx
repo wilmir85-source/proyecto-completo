@@ -10,6 +10,8 @@ import { OrderHistory } from "@/components/OrderHistory";
 import { PdfButton } from "@/components/PdfButton";
 import { ShareButton } from "@/components/ShareButton";
 import { DueBadge, StageBadge } from "@/components/Badges";
+import { ClientSpecs } from "@/components/ClientSpecs";
+import { ReceiptGenerator } from "@/components/ReceiptGenerator";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { Trash2, CheckCircle2, RotateCcw, ShieldAlert, ShieldCheck, Loader2, PackageCheck } from "lucide-react";
@@ -115,6 +117,8 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                   <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
                 </div>
 
+                <ClientSpecs order={order} />
+
                 {order.sub_tipo_3d && (
                   <div className="text-xs bg-blue-950/30 border border-blue-800/40 rounded-lg px-3 py-2 text-blue-300">
                     <span className="font-bold">Tipo de entrega:</span> {getSubtipoLabel(order.sub_tipo_3d)}
@@ -134,19 +138,16 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                   </div>
                 )}
 
-                <p className="text-sm text-zinc-300 bg-white/5 p-3 rounded-lg border border-white/5 break-words">{order.descripcion}</p>
-
                 <div className="text-xs text-zinc-400 flex flex-wrap gap-x-6 gap-y-2 bg-black/20 p-3 rounded-lg">
                   {order.telefono_cliente && <span>Teléfono: <span className="text-zinc-200">{order.telefono_cliente}</span></span>}
                   <MoneyGate><span>Precio: <span className="text-gold-gradient font-bold text-sm">{money(order.precio)}</span></span></MoneyGate>
                   {order.creado_por && <span>Creado por: <span className="text-zinc-200">{order.creado_por}</span></span>}
                 </div>
 
-                {order.notas && <p className="text-xs text-zinc-400 italic">Nota: {order.notas}</p>}
-
                 <div className="flex flex-col gap-2">
                   {canEdit && <PdfButton order={order} />}
                   {staff && <ShareButton order={order} />}
+                  {staff && (isEntregado || order.is_archived) && <ReceiptGenerator order={order} />}
                 </div>
 
                 {/* ✅ BOTONES DE ACCIÓN SEGÚN ROL Y ESTADO */}

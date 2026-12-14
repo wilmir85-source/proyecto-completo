@@ -15,6 +15,7 @@ import routes_notifications
 import routes_molds
 import routes_requisitions
 import routes_proformas  # ← NUEVO: Proformas de importación
+import routes_receipts
 
 app = FastAPI(title="Jarvis Joyería API")
 health = APIRouter(prefix="/api")
@@ -29,7 +30,7 @@ async def root():
 for r in (health, routes_auth.router, routes_orders.router, routes_misc.router, routes_jarvis.router,
           routes_inventory.router, routes_clients.router, routes_pdf.router, routes_settings.router,
           routes_notifications.router, routes_molds.router, routes_requisitions.router, 
-          routes_proformas.router):  # ← NUEVO: router de proformas
+          routes_proformas.router, routes_receipts.router):  # ← NUEVO: router de proformas
     app.include_router(r)
 
 app.add_middleware(
@@ -49,7 +50,7 @@ async def startup():
     await routes_auth.seed_admin()
     await routes_settings.seed_settings()
     await db.orders.create_index("share_token", sparse=True)
-    for coll in ("orders", "tasks", "clients", "materials", "molds", "requisitions", "inbox", "proformas"):  # ← NUEVO: agregué "proformas"
+    for coll in ("orders", "tasks", "clients", "materials", "molds", "requisitions", "inbox", "proformas", "receipts"):  # ← NUEVO: agregué "proformas"
         await db[coll].create_index("id", unique=True)
     await db.users.create_index("siri_key", sparse=True)
     await db.orders.create_index("stage")

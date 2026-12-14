@@ -133,6 +133,46 @@ def build_route_table(route, width):
     return t
 
 
+SPEC_TITLE = ParagraphStyle("spec_t", fontName="Helvetica-Bold", fontSize=15, textColor=colors.HexColor("#922B21"), leading=19)
+SPEC_DESC = ParagraphStyle("spec_d", fontName="Helvetica-Bold", fontSize=14, textColor=colors.black, leading=20)
+SPEC_BODY = ParagraphStyle("spec_b", fontName="Helvetica", fontSize=13, textColor=colors.black, leading=19)
+NOTE_TAGS = [r"\[RUTA:[^\]]*\]", r"\[PAUSADO[^\]]*\]:[^\n]*", r"\[REANUDADO[^\]]*\]", r"\[REPETIR\]:[^\n]*", r"\[ANTICIPO_OBLIGATORIO\]:[^\n]*"]
+
+
+def clean_notes(notas):
+    for rx in NOTE_TAGS:
+        notas = re.sub(rx, "", notas or "")
+    return "\n".join(line.strip() for line in notas.splitlines() if line.strip())
+
+
+def client_specs_box(o, width, route):
+    rows = [Paragraph("ESPECIFICACIONES DEL CLIENTE", SPEC_TITLE)]
+    if o.get("descripcion"):
+        rows.append(Paragraph(esc(o["descripcion"]), SPEC_DESC))
+    peso = f"{o['peso_metal']} g" if o.get("peso_metal") else None
+    for k, v in [("Metal", o.get("metal")), ("Piedra", o.get("piedra")), ("Peso", peso)]:
+        if v not in (None, ""):
+            rows.append(Paragraph(f"<b>{k}:</b> {esc(v)}", SPEC_BODY))
+    libres = []
+    for line in clean_notes(o.get("notas")).splitlines():
+        m = re.match(r"^\s*([A-Za-zÁÉÍÓÚÑáéíóúñ/ .]{2,24}):\s*(.+)$", line)
+        if m:
+            rows.append(Paragraph(f"<b>{esc(m.group(1).strip())}:</b> {esc(m.group(2).strip())}", SPEC_BODY))
+        else:
+            libres.append(esc(line))
+    if libres:
+        rows.append(Paragraph(f"<b>Notas:</b> {'<br/>'.join(libres)}", SPEC_BODY))
+    if route:
+        rows.append(Paragraph(f"<b>RUTA:</b> {esc(' > '.join(route))}", SPEC_BODY))
+    t = Table([[r] for r in rows], colWidths=[width])
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FFF3B0")),
+                           ("LINEBEFORE", (0, 0), (0, -1), 5, colors.HexColor("#C0392B")),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 14), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                           ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                           ("TOPPADDING", (0, 0), (-1, 0), 12), ("BOTTOMPADDING", (0, -1), (-1, -1), 12)]))
+    return t
+
+
 def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=letter, leftMargin=1.6 * cm, rightMargin=1.6 * cm,
@@ -153,7 +193,7 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
     sub_tipo_label = SUBTIPOS_LABELS.get(o.get("sub_tipo_3d"), "")
     route = parse_route_from_notas(o.get("notas", ""))
     
-    story = [head,
+    story = [head, Spacer(1, 0.35 * cm), client_specs_box(o, width, route),
              Paragraph("Datos del cliente", H2),
              kv_table([("Nombre", o.get("cliente")), ("Teléfono", o.get("telefono_cliente"))], [4 * cm, width - 4 * cm])]
 
@@ -173,39 +213,6 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
     if specs:
         story.append(Paragraph("Especificaciones técnicas", H2))
         story.append(kv_table(specs, [4 * cm, width - 4 * cm]))
-
-    # ✅ NUEVO: Sección de observaciones del cliente (MUY DESTACADA)
-    descripcion = o.get("descripcion", "")
-    notas = o.get("notas", "")
-    if descripcion or notas:
-        story.append(Paragraph("📋 Observaciones y descripción del pedido", H2))
-        obs_content = []
-        if descripcion:
-            obs_content.append(Paragraph(f"<b>Descripción del cliente:</b><br/>{esc(descripcion)}", OBS_BODY))
-            obs_content.append(Spacer(1, 0.3 * cm))
-        if notas:
-            # Filtrar notas técnicas (rutas, pausas, etc.) y mostrar solo las relevantes
-            notas_limpias = re.sub(r'\[RUTA:[^\]]*\]', '', notas)
-            notas_limpias = re.sub(r'\[PAUSADO[^\]]*\]:[^\n]*', '', notas_limpias)
-            notas_limpias = re.sub(r'\[REANUDADO[^\]]*\]', '', notas_limpias)
-            notas_limpias = re.sub(r'\[REPETIR\]:[^\n]*', '', notas_limpias)
-            notas_limpias = re.sub(r'\[ANTICIPO_OBLIGATORIO\]:[^\n]*', '', notas_limpias)
-            notas_limpias = notas_limpias.strip()
-            if notas_limpias:
-                obs_content.append(Paragraph(f"<b>Notas adicionales:</b><br/>{esc(notas_limpias)}", OBS_BODY))
-        
-        if obs_content:
-            obs_table = Table([obs_content], colWidths=[width - 0.4 * cm])
-            obs_table.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F9FAFB")),
-                ("BOX", (0, 0), (-1, -1), 1, GOLD),
-                ("TOPPADDING", (0, 0), (-1, -1), 10),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
-                ("LEFTPADDING", (0, 0), (-1, -1), 12),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 12),
-            ]))
-            story.append(obs_table)
-            story.append(Spacer(1, 0.3 * cm))
 
     # ✅ NUEVO: Sección de ruta del pedido
     if route:

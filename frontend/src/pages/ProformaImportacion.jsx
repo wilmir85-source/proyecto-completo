@@ -1,20 +1,34 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { Plus, Trash2, Eye, FileText, Package, Globe, Percent, DollarSign } from "lucide-react";
+import { Plus, Trash2, Eye, FileText, Package, Globe, Percent, DollarSign, Download, Send, Loader2 } from "lucide-react";
+import { savePdf, sharePdf } from "@/lib/pdfShare";
+import { SavedProformas } from "@/components/SavedProformas";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
 const LOGO_PATH = "/logo.png";
+const DRAFT_KEY = "proforma_borrador";
+const readDraft = () => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)) || {}; } catch { return {}; } };
 
 export default function ProformaImportacion() {
-  const [cliente, setCliente] = useState({ nombre: "", telefono: "", direccion: "" });
-  const [items, setItems] = useState([]);
+  const draft = useMemo(readDraft, []);
+  const [cliente, setCliente] = useState(draft.cliente || { nombre: "", telefono: "", direccion: "" });
+  const [items, setItems] = useState(draft.items || []);
   const [saving, setSaving] = useState(false);
   
-  const [descuentoTipo, setDescuentoTipo] = useState("porcentaje");
-  const [descuentoValor, setDescuentoValor] = useState(0);
-  const [abonoPagado, setAbonoPagado] = useState(0);
+  const [descuentoTipo, setDescuentoTipo] = useState(draft.descuentoTipo || "porcentaje");
+  const [descuentoValor, setDescuentoValor] = useState(draft.descuentoValor || 0);
+  const [abonoPagado, setAbonoPagado] = useState(draft.abonoPagado || 0);
+  const [vigencia, setVigencia] = useState(draft.vigencia || 15);
+  const [saved, setSaved] = useState(draft.saved || null);
+  const [busy, setBusy] = useState("");
+  const [listKey, setListKey] = useState(0);
+  const formKey = JSON.stringify({ cliente, items, descuentoTipo, descuentoValor, abonoPagado, vigencia });
+  const current = saved?.key === formKey ? saved : null;
+  useEffect(() => {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ cliente, items, descuentoTipo, descuentoValor, abonoPagado, vigencia, saved }));
+  }, [cliente, items, descuentoTipo, descuentoValor, abonoPagado, vigencia, saved]);
 
   const addItem = () => {
     setItems([...items, { nombre: "", descripcion: "", precio_q: 0, tipo: "stock", tiempo_entrega: "Inmediato" }]);
@@ -55,10 +69,15 @@ export default function ProformaImportacion() {
       .catch(() => resolve(null));
   });
 
-  const generatePDF = async () => {
-    if (!cliente.nombre) return toast.error("Ingresa el nombre del cliente");
-    if (items.length === 0) return toast.error("Agrega al menos una máquina");
+  const validar = () => {
+    if (!cliente.nombre) { toast.error("Ingresa el nombre del cliente"); return false; }
+    if (items.length === 0) { toast.error("Agrega al menos una máquina"); return false; }
+    const v = parseInt(vigencia, 10);
+    if (!(v >= 1 && v <= 365)) { toast.error("La vigencia debe ser entre 1 y 365 días"); return false; }
+    return true;
+  };
 
+  const buildDoc = async (meta) => {
     const doc = new jsPDF();
     const logo = await loadLogo();
 
@@ -71,6 +90,13 @@ export default function ProformaImportacion() {
     doc.setFontSize(10);
     doc.setTextColor(100);
     doc.text("Proforma de Importación", logo ? 40 : 14, 28);
+    const W = doc.internal.pageSize.getWidth();
+    const fechaBase = meta?.created_at ? new Date(meta.created_at) : new Date();
+    const vence = meta?.fecha_vigencia ? new Date(meta.fecha_vigencia) : new Date(Date.now() + (parseInt(vigencia, 10) || 15) * 864e5);
+    if (meta?.folio) { doc.setFontSize(12); doc.setTextColor(197, 165, 114); doc.text(meta.folio, W - 14, 20, { align: "right" }); }
+    doc.setFontSize(9); doc.setTextColor(100);
+    doc.text(`Fecha: ${fechaBase.toLocaleDateString("es-GT")}`, W - 14, 26, { align: "right" });
+    doc.text(`Válida hasta: ${vence.toLocaleDateString("es-GT")}`, W - 14, 31, { align: "right" });
 
     doc.setFontSize(11);
     doc.setTextColor(0);
@@ -154,8 +180,49 @@ export default function ProformaImportacion() {
     doc.text("• Stock: entrega inmediata", 14, yPos + 54);
     doc.text("• Importación: según tiempo indicado en tabla", 14, yPos + 60);
 
-    doc.save(`Proforma_${cliente.nombre.replace(/\s+/g, "_")}.pdf`);
-    toast.success("PDF generado");
+    return doc;
+  };
+
+  const pdfName = (p) => `${p?.folio || "Proforma"}_${cliente.nombre.replace(/\s+/g, "_")}.pdf`;
+
+  const generatePDF = async () => {
+    if (!validar()) return;
+    const url = URL.createObjectURL((await buildDoc(current)).output("blob"));
+    window.open(url, "_blank");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
+  const ensureSaved = async () => {
+    if (current) return current;
+    const { data } = await api.post("/proformas", {
+      cliente, items: items.map((i) => ({ ...i, precio_q: parseFloat(i.precio_q) || 0 })),
+      descuento: { tipo: descuentoTipo, valor: parseFloat(descuentoValor) || 0, monto: descuentoMonto },
+      abono_pagado: parseFloat(abonoPagado) || 0, vigencia_dias: parseInt(vigencia, 10) || 15,
+    });
+    const p = { ...data, key: formKey };
+    setSaved(p); setListKey((k) => k + 1);
+    toast.success(`Proforma ${data.folio} guardada`);
+    return p;
+  };
+
+  const runPdf = async (kind) => {
+    if (!validar()) return;
+    setBusy(kind);
+    try {
+      const p = await ensureSaved();
+      const doc = await buildDoc(p);
+      if (kind === "dl") { savePdf(doc, pdfName(p)); toast.success("PDF descargado"); }
+      else await sharePdf(doc, pdfName(p), `Hola ${cliente.nombre}, te compartimos la proforma ${p.folio} de Mundo de Joyas.`, cliente.telefono);
+    } catch (e) { toast.error(e?.response?.data?.detail?.[0]?.msg || e?.response?.data?.detail || "No se pudo generar el PDF"); }
+    setBusy("");
+  };
+
+  const openSaved = (p) => {
+    const d = p.descuento || {};
+    const next = { cliente: { ...p.cliente }, items: p.items.map((i) => ({ ...i })), descuentoTipo: d.tipo || "porcentaje", descuentoValor: d.valor || 0, abonoPagado: p.abono_pagado || 0, vigencia: p.vigencia_dias || 15 };
+    setCliente(next.cliente); setItems(next.items); setDescuentoTipo(next.descuentoTipo); setDescuentoValor(next.descuentoValor);
+    setAbonoPagado(next.abonoPagado); setVigencia(next.vigencia); setSaved({ ...p, key: JSON.stringify(next) });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const saveProforma = async () => {
@@ -163,16 +230,9 @@ export default function ProformaImportacion() {
     if (items.length === 0) return toast.error("Agrega al menos una máquina");
     setSaving(true);
     try {
-      await api.post("/proformas", { 
-        cliente, 
-        items,
-        descuento: { tipo: descuentoTipo, valor: descuentoValor, monto: descuentoMonto },
-        abono_pagado: abonoPagado,
-        total: total,
-        saldo: saldo,
-        pagado_totalidad: pagadoTotalidad
-      });
-      toast.success("Proforma guardada");
+      if (current) toast.success(`Ya estaba guardada como ${current.folio}`);
+      else await ensureSaved();
+      setSaved(null);
       setCliente({ nombre: "", telefono: "", direccion: "" });
       setItems([]);
       setDescuentoValor(0);
@@ -193,7 +253,7 @@ export default function ProformaImportacion() {
 
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mb-6">
           <h2 className="text-sm uppercase tracking-widest text-zinc-400 mb-3 font-bold">Datos del Cliente</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <input
               placeholder="Nombre del cliente"
               value={cliente.nombre}
@@ -212,6 +272,11 @@ export default function ProformaImportacion() {
               onChange={(e) => setCliente({ ...cliente, direccion: e.target.value })}
               className="bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:border-[#c5a572]/50 outline-none"
             />
+            <label className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2 text-sm text-zinc-400">
+              Vigencia
+              <input type="number" min="1" max="365" inputMode="numeric" value={vigencia} onChange={(e) => setVigencia(e.target.value)}
+                className="w-16 bg-transparent text-zinc-100 outline-none text-base" data-testid="input-vigencia" /> días
+            </label>
           </div>
         </div>
 
@@ -438,7 +503,7 @@ export default function ProformaImportacion() {
             onClick={generatePDF}
             className="flex-1 flex items-center justify-center gap-2 py-4 rounded-xl border-2 border-[#c5a572]/50 text-[#c5a572] hover:bg-[#c5a572]/10 transition font-medium"
           >
-            <Eye className="w-5 h-5" /> Previsualizar / Generar PDF
+            <Eye className="w-5 h-5" /> Previsualizar PDF
           </button>
           <button
             onClick={saveProforma}
@@ -448,6 +513,16 @@ export default function ProformaImportacion() {
             <FileText className="w-5 h-5" /> {saving ? "Guardando..." : "Guardar Proforma"}
           </button>
         </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+          <button onClick={() => runPdf("dl")} disabled={!!busy} className="min-h-[56px] flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#f0d391] via-[#d2ab62] to-[#b08033] text-black font-bold disabled:opacity-60" data-testid="btn-download-proforma-pdf">
+            {busy === "dl" ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />} 📥 Descargar PDF
+          </button>
+          <button onClick={() => runPdf("wa")} disabled={!!busy} className="min-h-[56px] flex items-center justify-center gap-2 rounded-xl bg-[#1f9d55] text-white font-bold disabled:opacity-60" data-testid="btn-share-proforma-whatsapp">
+            {busy === "wa" ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />} 📤 Enviar por WhatsApp
+          </button>
+        </div>
+        {current && <p className="mt-2 text-center text-sm text-[#c5a572]" data-testid="proforma-saved-folio">Guardada como {current.folio}</p>}
+        <SavedProformas key={listKey} onOpen={openSaved} currentId={current?.id} />
       </div>
     </div>
   );

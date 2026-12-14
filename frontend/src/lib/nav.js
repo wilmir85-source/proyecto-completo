@@ -1,4 +1,4 @@
-import { House, ShoppingBag, ListChecks, UsersRound, Hammer, BriefcaseBusiness, WalletCards, UserCog, Smartphone, Package, Store, Gem, PackagePlus, PackageCheck, FileText } from "lucide-react";
+import { House, ShoppingBag, ListChecks, UsersRound, Hammer, BriefcaseBusiness, WalletCards, UserCog, Smartphone, Package, Store, Gem, PackagePlus, PackageCheck, FileText, Receipt } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { ArcReactorIcon } from "@/components/ArcReactorIcon";
 
@@ -13,6 +13,7 @@ export const NAV_ITEMS = [
   { to: "/requisiciones", label: "Pedir material", icon: PackagePlus, testid: "nav-requisitions" },
   { to: "/moldes", label: "Moldes", icon: Gem, testid: "nav-molds", molds: true },
   { to: "/proformas", label: "Proformas", icon: FileText, testid: "nav-proformas", roles: STAFF }, // ← NUEVO
+  { to: "/recibos", label: "Recibos emitidos", short: "Recibos", icon: Receipt, testid: "nav-receipts", roles: STAFF },
   { to: "/ventas", label: "Cobros y pagos", icon: WalletCards, testid: "nav-sales", roles: STAFF },
   { to: "/inventario", label: "Inventario", icon: Package, testid: "nav-inventory" },
   { to: "/tareas", label: "Tareas", icon: ListChecks, testid: "nav-tasks" },

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 from typing import List, Optional
+from datetime import datetime, timedelta, timezone
 from pymongo import ReturnDocument
 from core import db, new_id, now_iso, current_user, require_roles
 
@@ -19,9 +20,17 @@ class ProformaCliente(BaseModel):
     telefono: str = ""
     direccion: str = ""
 
+class ProformaDescuento(BaseModel):
+    tipo: str = "porcentaje"
+    valor: float = 0
+    monto: float = Field(default=0, ge=0)
+
 class ProformaIn(BaseModel):
     cliente: ProformaCliente
     items: List[ProformaItem]
+    descuento: Optional[ProformaDescuento] = None
+    abono_pagado: float = Field(default=0, ge=0)
+    vigencia_dias: int = Field(default=15, ge=1, le=365)
 
 @router.get("/proformas")
 async def list_proformas(user=Depends(STAFF)):
@@ -38,15 +47,25 @@ async def create_proforma(payload: ProformaIn, user=Depends(STAFF)):
     )
     folio = f"PROF-{counter['seq']:04d}"
     
-    total = sum(item.precio_q for item in payload.items)
-    anticipo = total * 0.5
-    saldo = total - anticipo
+    subtotal = sum(item.precio_q for item in payload.items)
+    descuento = payload.descuento.model_dump() if payload.descuento else {"tipo": "porcentaje", "valor": 0, "monto": 0}
+    valor = max(descuento["valor"], 0)
+    descuento["monto"] = round(subtotal * min(valor, 100) / 100 if descuento["tipo"] == "porcentaje" else min(valor, subtotal), 2)
+    total = round(max(subtotal - descuento["monto"], 0), 2)
+    anticipo = round(total * 0.5, 2)
+    saldo = round(total - anticipo, 2)
+    ahora = datetime.now(timezone.utc)
     
     proforma = {
         "id": new_id(),
         "folio": folio,
         "cliente": payload.cliente.model_dump(),
         "items": [item.model_dump() for item in payload.items],
+        "subtotal": subtotal,
+        "descuento": descuento,
+        "abono_pagado": payload.abono_pagado,
+        "vigencia_dias": payload.vigencia_dias,
+        "fecha_vigencia": (ahora + timedelta(days=payload.vigencia_dias)).isoformat(),
         "total_general": total,
         "anticipo_50": anticipo,
         "saldo_pagar": saldo,
@@ -55,6 +74,7 @@ async def create_proforma(payload: ProformaIn, user=Depends(STAFF)):
         "is_archived": False
     }
     await db.proformas.insert_one(proforma)
+    proforma.pop("_id", None)
     return proforma
 
 @router.get("/proformas/{proforma_id}")
