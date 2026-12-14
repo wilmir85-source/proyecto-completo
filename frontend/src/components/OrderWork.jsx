@@ -105,6 +105,8 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
     } catch (e) { toast.error(apiError(e)); }
   };
   const legacyImport = !order.ruta && order.tipo === "Importación de máquinas";
+  const importIdx = Math.max(IMPORT_STAGES.indexOf(order.import_status || IMPORT_STAGES[0]), 0);
+  const nextImport = staff && legacyImport ? IMPORT_STAGES[importIdx + 1] : null;
 
   return (
     <div className="grid grid-cols-2 gap-3" data-testid="order-work">
@@ -126,9 +128,15 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
       {legacyImport && (
         <div className="col-span-2 bg-blue-950/20 border border-blue-900/50 p-3 rounded-lg">
           <Label>Seguimiento del paquete (interno)</Label>
-          <select value={order.import_status || IMPORT_STAGES[0]} onChange={(e) => patch({ import_status: e.target.value }, `Importación: ${e.target.value}`)} className={sel}>
+          <select value={order.import_status || IMPORT_STAGES[0]} onChange={(e) => patch({ import_status: e.target.value }, `Importación: ${e.target.value}`)} className={sel} data-testid="work-import-status">
             {IMPORT_STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
+          {nextImport && (
+            <button type="button" onClick={() => patch({ import_status: nextImport }, `Importación: ${nextImport}`)} data-testid="btn-advance-import"
+              className="mt-3 w-full min-h-[48px] rounded-xl bg-blue-700 hover:bg-blue-600 text-white font-semibold transition-colors">
+              Avanzar paquete a {nextImport}
+            </button>
+          )}
         </div>
       )}
 

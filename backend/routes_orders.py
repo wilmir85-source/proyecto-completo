@@ -15,6 +15,8 @@ router = APIRouter(prefix="/api")
 STAFF = require_roles("admin", "ventas")
 WORKER_FIELDS = {"stage", "progreso", "notas"}
 IMPORT_DEPT = "Importación de máquinas"
+LEGACY_IMPORT_STEPS = ["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"]
+LEGACY_IMPORT_STAGE = {"Lista en Taller": "Terminado", "Entregada al Cliente": "Entregado"}
 
 
 def is_import(o: dict) -> bool:
@@ -200,7 +202,12 @@ async def op_update_order(order_id: str, update: dict, user, label: str = None) 
             if nxt is None:
                 raise HTTPException(400, "No se puede regresar manualmente. Usa el botón «Regresar / Pieza arruinada».")
             update["paso"] = nxt
-    
+    elif is_import(order) and update.get("import_status") in LEGACY_IMPORT_STEPS and "stage" not in update:
+        imp = update["import_status"]
+        update["stage"] = LEGACY_IMPORT_STAGE.get(imp, IMPORT_DEPT)
+        update["progreso"] = round((LEGACY_IMPORT_STEPS.index(imp) + 1) * 100 / len(LEGACY_IMPORT_STEPS))
+        label = label or imp
+
     if "stage" in update and update["stage"] != order.get("stage"):
         logs.append(log_entry(user, f"Movió de {order.get('stage')} a {update['stage']}"))
         if update["stage"] in ["Terminado", "Entregado"]:
@@ -235,7 +242,7 @@ async def op_update_order(order_id: str, update: dict, user, label: str = None) 
                          assigned=update.get("asignado_a", order.get("asignado_a")))
     
     imp = update.get("import_status")
-    if imp and imp != order.get("import_status"):
+    if imp and imp != order.get("import_status") and not (nuevo and nuevo != order.get("stage")):
         aviso = " — avisa al cliente por WhatsApp" if imp == "Lista en Taller" else ""
         notify_order(order, "importacion", f"📦 Importación {order.get('folio') or 'S/N'} avanzó a {imp}{aviso}", user["id"],
                      dept=IMPORT_DEPT, assigned=order.get("asignado_a"))
