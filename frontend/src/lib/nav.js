@@ -1,4 +1,4 @@
-import { House, ShoppingBag, ListChecks, UsersRound, Hammer, BriefcaseBusiness, WalletCards, UserCog, Smartphone, Package, Store, Gem, PackagePlus, PackageCheck, Inbox, FileSpreadsheet, Receipt } from "lucide-react";
+import { House, ShoppingBag, ListChecks, UsersRound, Hammer, BriefcaseBusiness, WalletCards, UserCog, Smartphone, Package, Store, Gem, PackagePlus, PackageCheck, Inbox, FileSpreadsheet, Receipt, Plane } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { ArcReactorIcon } from "@/components/ArcReactorIcon";
 
@@ -11,6 +11,7 @@ export const NAV_ITEMS = [
   { to: "/produccion", label: "Taller", icon: Hammer, testid: "nav-production" },
   { to: "/mis-trabajos", label: "Mis trabajos", icon: BriefcaseBusiness, testid: "nav-my-work" },
   { to: "/requisiciones", label: "Pedir material", icon: PackagePlus, testid: "nav-requisitions" },
+  { to: "/importaciones", label: "Importaciones", icon: Plane, testid: "nav-imports", imports: true },
   { to: "/moldes", label: "Moldes", icon: Gem, testid: "nav-molds", molds: true },
   { to: "/recibos", label: "Recibos emitidos", short: "Recibos", icon: Receipt, testid: "nav-receipts", roles: STAFF },
   { to: "/proformas", label: "Proformas", icon: FileSpreadsheet, testid: "nav-proformas", roles: STAFF },
@@ -34,7 +35,9 @@ const hasDepto = (user, terms) => {
 
 export const canSeeMolds = (user) => STAFF.includes(user?.role) || hasDepto(user, ["cera", "inyec"]);
 
+export const canSeeImports = (user) => STAFF.includes(user?.role) || hasDepto(user, ["importa"]);
+
 export const useNavItems = () => {
   const { user } = useAuth();
-  return NAV_ITEMS.filter((i) => (!i.roles || i.roles.includes(user?.role)) && (!i.molds || canSeeMolds(user)));
+  return NAV_ITEMS.filter((i) => (!i.roles || i.roles.includes(user?.role)) && (!i.molds || canSeeMolds(user)) && (!i.imports || canSeeImports(user)));
 };

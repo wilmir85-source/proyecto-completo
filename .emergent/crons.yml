@@ -14,3 +14,11 @@ crons:
     method: POST
     # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
     enabled: true
+  - name: overdue-summary
+    description: "Daily 8am Guatemala: each worker gets their overdue orders; admin/sales get them by department"
+    cron: "0 8 * * *"
+    timezone: "America/Guatemala"
+    endpoint: "{{BASE_URL}}/api/cron/overdue-summary"
+    method: POST
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    enabled: true

@@ -16,6 +16,7 @@ import Clientes from "@/pages/Clientes";
 import JarvisHUD from "@/pages/JarvisHUD";
 import Produccion from "@/pages/Produccion";
 import MisTrabajos from "@/pages/MisTrabajos";
+import Importaciones from "@/pages/Importaciones";
 import Ventas from "@/pages/Ventas";
 import Equipo from "@/pages/Equipo";
 import IPhone from "@/pages/IPhone";
@@ -88,6 +89,7 @@ export default function App() {
             <Route path="/pedidos" element={<Tablero />} />
             <Route path="/produccion" element={<Produccion />} />
             <Route path="/mis-trabajos" element={<MisTrabajos />} />
+            <Route path="/importaciones" element={<Importaciones />} />
             <Route path="/ventas" element={<RoleGate roles={ADMIN_VENTAS}><Ventas /></RoleGate>} />
             <Route path="/tareas" element={<Tareas />} />
             <Route path="/clientes" element={<RoleGate roles={ADMIN_VENTAS}><Clientes /></RoleGate>} />

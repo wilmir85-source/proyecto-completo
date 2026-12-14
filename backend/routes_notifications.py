@@ -5,13 +5,39 @@ import json
 import os
 import asyncio
 from datetime import datetime, timezone, timedelta
+from cryptography.hazmat.primitives import serialization
+from py_vapid import Vapid01, b64urlencode
 from core import db, current_user, now_iso
 
 router = APIRouter(prefix="/api")
 
-VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "")
-VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "")
 VAPID_CLAIMS = {"sub": "mailto:admin@joyeria.com"}
+_VAPID = {}
+
+
+async def vapid_keys() -> dict:
+    """Llaves de alertas: del entorno si existen; si no, generadas una vez y guardadas en la base."""
+    if _VAPID:
+        return _VAPID
+    if os.getenv("VAPID_PRIVATE_KEY") and os.getenv("VAPID_PUBLIC_KEY"):
+        _VAPID.update(private=os.environ["VAPID_PRIVATE_KEY"], public=os.environ["VAPID_PUBLIC_KEY"])
+        return _VAPID
+    doc = await db.settings.find_one({"id": "vapid"}, {"_id": 0})
+    if not doc:
+        v = Vapid01()
+        v.generate_keys()
+        raw = v.private_key.private_numbers().private_value.to_bytes(32, "big")
+        pub = v.public_key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        await db.settings.update_one({"id": "vapid"}, {"$setOnInsert": {"private": b64urlencode(raw), "public": b64urlencode(pub),
+                                                                       "created_at": now_iso()}}, upsert=True)
+        doc = await db.settings.find_one({"id": "vapid"}, {"_id": 0})
+    _VAPID.update(private=doc["private"], public=doc["public"])
+    return _VAPID
+
+
+@router.get("/notifications/vapid-public-key")
+async def vapid_public_key():
+    return {"key": (await vapid_keys())["public"]}
 
 class PushSubscription(BaseModel):
     endpoint: str
@@ -22,13 +48,18 @@ class PushSubscription(BaseModel):
 async def subscribe(subscription: PushSubscription, user=Depends(current_user)):
     await db.users.update_one(
         {"id": user["id"]},
-        {"$set": {"push_subscription": subscription.model_dump(), "updated_at": now_iso()}} # <-- CAMBIO: .model_dump()
+        {"$set": {"push_subscription": subscription.model_dump(), "push_vapid": (await vapid_keys())["public"], "updated_at": now_iso()}}
     )
+    await db.users.update_many({"id": {"$ne": user["id"]}, "push_subscription.endpoint": subscription.endpoint},
+                               {"$unset": {"push_subscription": ""}})
     return {"ok": True, "message": "Suscripción guardada."}
 
 async def send_push_notification(user_id: str, title: str, body: str, url: str = "/"):
     user = await db.users.find_one({"id": user_id})
     if not user or not user.get("push_subscription"): return False
+    keys = await vapid_keys()
+    if user.get("push_vapid") != keys["public"]:
+        return False
     
     payload = {
         "title": title, "body": body, "url": url,
@@ -41,13 +72,13 @@ async def send_push_notification(user_id: str, title: str, body: str, url: str =
             webpush,
             subscription_info=user["push_subscription"], 
             data=json.dumps(payload),
-            vapid_private_key=VAPID_PRIVATE_KEY, 
-            vapid_claims=VAPID_CLAIMS
+            vapid_private_key=keys["private"],
+            vapid_claims=dict(VAPID_CLAIMS)
         )
         return True
     except WebPushException as ex:
         print(f"Error enviando push: {ex}")
-        if "410" in str(ex):
+        if "410" in str(ex) or "404" in str(ex):
             await db.users.update_one({"id": user_id}, {"$unset": {"push_subscription": ""}})
         return False
 

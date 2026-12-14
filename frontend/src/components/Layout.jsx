@@ -10,6 +10,7 @@ import { FloatingActionButton } from "@/components/FloatingActionButton";
 import { FinishOrderProvider } from "@/components/FinishOrderDialog";
 import { BrandMark } from "@/components/BrandMark";
 import { AppHeader } from "@/components/AppHeader";
+import { syncPush } from "@/lib/push";
 
 export { NAV_ITEMS } from "@/lib/nav";
 
@@ -48,6 +49,7 @@ export default function Layout() {
   const items = useNavItems();
   const isJarvisPage = location.pathname === "/jarvis";
 
+  useEffect(() => { if (user?.id) syncPush(false).catch(() => {}); }, [user?.id]);
   useEffect(() => { setForceDark(isJarvisPage); return () => setForceDark(false); }, [isJarvisPage, setForceDark]);
 
   return (

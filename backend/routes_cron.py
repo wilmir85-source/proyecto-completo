@@ -5,6 +5,7 @@ from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Request, HTTPException
 from core import db, logger, now_iso, parse_dt, enrich_order, STAFF_ROLES
 from order_events import deliver_to
+from routes_orders import overdue_orders, step_label, my_depts
 
 router = APIRouter(prefix="/api")
 _TASKS = set()
@@ -93,6 +94,49 @@ async def run_weekly_report():
         await deliver_to(await users_with_roles(["admin"]), "reporte", "Resumen semanal del taller", msg, "/", push_body=push)
     except Exception as e:
         logger.error(f"Error en reporte semanal: {e}")
+
+
+def overdue_line(o, now):
+    dias = max((now - parse_dt(o["fecha_entrega"])).days, 1)
+    return f"• {o.get('folio') or 'S/N'} · {o.get('cliente')} · {fmt_d(dias)} en {step_label(o)} · {o.get('asignado_nombre') or 'Sin asignar'}"
+
+
+async def run_overdue_summary():
+    try:
+        now = datetime.now(timezone.utc)
+        orders = sorted(await overdue_orders(), key=lambda o: o.get("fecha_entrega") or "")
+        if not orders:
+            return
+        workers = await db.users.find({"role": {"$nin": list(STAFF_ROLES)}, "activo": {"$ne": False}}, {"_id": 0}).to_list(500)
+        for u in workers:
+            depts = my_depts(u)
+            mine = [o for o in orders if o.get("asignado_a") == u["id"] or o.get("stage") in depts]
+            if mine:
+                n = len(mine)
+                await deliver_to([u["id"]], "reporte", "Resumen de atrasos de hoy",
+                                 f"⚠️ {n} {'pedido atrasado' if n == 1 else 'pedidos atrasados'} a tu cargo:\n" + "\n".join(overdue_line(o, now) for o in mine),
+                                 "/mis-trabajos", push_body=f"{n} atrasados a tu cargo: " + ", ".join(o.get("folio") or "S/N" for o in mine[:6]))
+        by_dept = {}
+        for o in orders:
+            by_dept.setdefault(o.get("stage"), []).append(o)
+        lines = [f"⚠️ {len(orders)} pedidos atrasados en el taller"]
+        for dept, os_ in sorted(by_dept.items(), key=lambda x: -len(x[1])):
+            lines.append(f"\n{dept} ({len(os_)}):")
+            lines += [overdue_line(o, now) for o in os_]
+        push = " · ".join(f"{d}: {len(v)}" for d, v in by_dept.items())
+        await deliver_to(await users_with_roles(list(STAFF_ROLES)), "reporte", "Resumen de atrasos por departamento", "\n".join(lines), "/pedidos",
+                         push_body=f"{len(orders)} atrasados · {push}")
+    except Exception as e:
+        logger.error(f"Error en resumen de atrasos: {e}")
+
+
+@router.post("/cron/overdue-summary")
+async def cron_overdue_summary(request: Request):
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    check_secret(request)
+    if await accept_run(request, "overdue-summary"):
+        spawn(run_overdue_summary())
+    return {"accepted": True}
 
 
 @router.post("/cron/pause-reminders")
