@@ -5,7 +5,7 @@ import { useUsers } from "@/hooks/useUsers";
 import { DUE_STYLES, fmtDate, fileUrl } from "@/lib/stages";
 import { OrderDetail } from "@/components/OrderDetail";
 import { DueBadge, StageBadge, ProgressBar } from "@/components/Badges";
-import { Hammer } from "lucide-react";
+import { Hammer, AlertTriangle } from "lucide-react";
 
 const ORDER = { atrasado: 0, por_vencer: 1, a_tiempo: 2, sin_fecha: 3, terminado: 4 };
 
@@ -14,6 +14,8 @@ export default function MisTrabajos() {
   const { users } = useUsers();
   const [orders, setOrders] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
+  const [atrasados, setAtrasados] = useState(null);
+  useEffect(() => { api.post("/orders/overdue/check").then((r) => setAtrasados(r.data.mios)).catch(() => {}); }, []);
 
   const load = () => api.get("/orders", { params: { mine: true } }).then((r) =>
     setOrders(r.data.sort((a, b) => ORDER[a.estado_entrega] - ORDER[b.estado_entrega])));
@@ -28,6 +30,15 @@ export default function MisTrabajos() {
         <h1 className="font-display text-4xl font-light">Mis trabajos</h1>
         <p className="text-sm text-zinc-400 mt-2">Pedidos asignados a ti o que están en tu departamento. Toca uno para actualizar etapa, progreso y bitácora.</p>
       </header>
+      {atrasados !== null && (
+        <div data-testid="overdue-counter"
+          className={`mb-6 flex items-center gap-3 rounded-2xl px-5 py-4 border ${atrasados > 0 ? "bg-red-950/40 border-red-500/50 text-red-300" : "bg-emerald-950/20 border-emerald-500/30 text-emerald-300"}`}>
+          <AlertTriangle className="w-5 h-5 shrink-0" />
+          <span className="text-base">Pedidos atrasados a mi cargo:</span>
+          <span data-testid="overdue-counter-value"
+            className={`ml-auto min-w-[40px] h-10 px-3 rounded-full flex items-center justify-center text-lg font-bold ${atrasados > 0 ? "bg-red-600 text-white" : "bg-emerald-600/30"}`}>{atrasados}</span>
+        </div>
+      )}
       {active.length === 0 && (
         <div className="card-glass rounded-2xl p-10 text-center text-zinc-400" data-testid="my-work-empty">
           <Hammer className="w-8 h-8 mx-auto mb-3 text-zinc-400" />No tienes trabajos pendientes.

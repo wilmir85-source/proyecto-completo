@@ -16,6 +16,7 @@ import { MoldPicker } from "@/components/MoldPicker";
 const EMPTY = {
   cliente: "", telefono_cliente: "", correo_cliente: "", descripcion: "", metal: "", peso_metal: "", piedra: "", cantidad_piedras: "",
   medida_talla: "", grabado: "", tipo_trabajo: "", precio: "", anticipo: "", metodo_pago_anticipo: "", fecha_entrega: "", asignado_a: "", notas: "",
+  proveedor: "", costo_estimado: "", fecha_llegada_estimada: "",
 };
 const CATEGORY = { stl: "Diseño", reparacion: "Reparación", grabado: "Grabado", importacion: "Importación de máquinas" };
 const inp = "bg-zinc-900 border-zinc-800";
@@ -103,6 +104,8 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
         correo_cliente: opt(form.correo_cliente), medida_talla: opt(form.medida_talla), grabado: opt(form.grabado),
         metodo_pago_anticipo: anticipo > 0 ? opt(form.metodo_pago_anticipo) : null, precio, anticipo,
         fecha_entrega: toISO(form.fecha_entrega), asignado_a: form.asignado_a || null, cliente_id: match?.id || null,
+        ...(form.tipo_trabajo === "importacion" ? { proveedor: opt(form.proveedor), costo_estimado: num(form.costo_estimado),
+          fecha_llegada_estimada: form.fecha_llegada_estimada ? toISO(`${form.fecha_llegada_estimada}T12:00`) : null } : {}),
       });
       if (moldeId) await api.post(`/molds/${moldeId}/use`, { order_id: data.id }).catch(() => toast.warning("No se pudo asociar el molde"));
       setMoldeId("");
@@ -153,6 +156,21 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
               {WORK_TYPES.map((w) => <option key={w.code} value={w.code}>{w.label}</option>)}
             </select>
             <RoutePreview code={form.tipo_trabajo} />
+            {form.tipo_trabajo === "importacion" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-blue-950/20 border border-blue-900/50 rounded-xl p-3" data-testid="import-fields">
+                <div className="sm:col-span-2 text-xs uppercase tracking-[0.2em] text-[#c5a572]">📦 Datos de la importación</div>
+                <Field label="Proveedor">
+                  <Input placeholder="Ej. Rio Grande, Amazon USA" value={form.proveedor} onChange={set("proveedor")} className={inp} data-testid="input-import-proveedor" />
+                </Field>
+                <Field label="Costo estimado (Q)">
+                  <Input type="number" step="0.01" inputMode="decimal" placeholder="Ej. 8500.00" value={form.costo_estimado} onChange={set("costo_estimado")} className={inp} data-testid="input-import-costo" />
+                </Field>
+                <Field label="Fecha estimada de llegada">
+                  <Input type="date" value={form.fecha_llegada_estimada} onChange={set("fecha_llegada_estimada")} className={inp} data-testid="input-import-llegada" />
+                </Field>
+                <div className="text-xs text-zinc-400 self-end pb-2">La máquina se describe arriba en «Descripción».</div>
+              </div>
+            )}
           </Group>
 
           <Group title="Precios">

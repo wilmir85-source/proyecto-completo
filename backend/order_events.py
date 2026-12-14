@@ -5,17 +5,18 @@ from routes_notifications import send_push_notification
 INBOX_LIMIT = 50
 PRODUCTION = {"Ceras", "Inyección", "Vulcanizado", "Casting", "Fabricación", "Grabado Láser", "Reparaciones"}
 TITLES = {"creado": "Nuevo pedido", "avance": "Avance de etapa", "pausa": "Trabajo pausado", "reanudado": "Trabajo reanudado",
-          "regreso": "Pedido regresado", "entregado": "Entregado al cliente", "cancelado": "Pedido cancelado"}
+          "regreso": "Pedido regresado", "entregado": "Entregado al cliente", "cancelado": "Pedido cancelado",
+          "importacion": "Importación de máquinas", "atrasado": "Pedido atrasado"}
 
 
-async def recipients(actor_id, dept=None, assigned=None):
+async def recipients(actor_id, dept=None, assigned=None, include_actor=False):
     query = [{"role": {"$in": list(STAFF_ROLES)}}]
     if dept:
         query.append({"departamento": dept})
     if assigned:
         query.append({"id": assigned})
     users = await db.users.find({"$or": query, "activo": {"$ne": False}}, {"_id": 0, "id": 1}).to_list(300)
-    return list({u["id"] for u in users if u["id"] != actor_id})
+    return list({u["id"] for u in users if include_actor or u["id"] != actor_id})
 
 
 async def trim_inbox(user_id):
@@ -33,9 +34,9 @@ async def deliver_to(ids, tipo, titulo, mensaje, url, ref_id=None, push_url=None
         await trim_inbox(uid)
 
 
-async def _deliver(order, tipo, mensaje, actor_id, dept, assigned):
+async def _deliver(order, tipo, mensaje, actor_id, dept, assigned, include_actor):
     try:
-        ids = await recipients(actor_id, dept, assigned)
+        ids = await recipients(actor_id, dept, assigned, include_actor)
         url = f"/pedidos?pedido={order['id']}"
         await deliver_to(ids, tipo, TITLES[tipo], mensaje, url, order["id"], "/produccion" if dept in PRODUCTION else url)
     except Exception as e:
@@ -45,7 +46,14 @@ async def _deliver(order, tipo, mensaje, actor_id, dept, assigned):
 _TASKS = set()
 
 
-def notify_order(order: dict, tipo: str, mensaje: str, actor_id: str, dept: str = None, assigned: str = None):
-    task = asyncio.create_task(_deliver(order, tipo, mensaje, actor_id, dept, assigned))
+def run_bg(coro):
+    task = asyncio.create_task(coro)
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+
+
+def notify_order(order: dict, tipo: str, mensaje: str, actor_id: str, dept: str = None, assigned: str = None,
+                 include_actor: bool = False):
+    task = asyncio.create_task(_deliver(order, tipo, mensaje, actor_id, dept, assigned, include_actor))
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)

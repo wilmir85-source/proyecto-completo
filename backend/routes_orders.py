@@ -8,11 +8,17 @@ from pymongo import ReturnDocument
 from datetime import datetime, timezone, timedelta
 from core import (db, logger, APP_NAME, ALLOWED_IMAGE_TYPES, MAX_PHOTO_BYTES, put_object, get_object, now_iso, shrink_image,
                   new_id, check_stage, check_tipo, enrich_order, check_work_type, route_steps, current_step, step_stage, with_route_tag, WORK_ROUTES, current_user, require_roles, is_staff, can_work_on, decode_token, hide_money)
-from order_events import notify_order
+from order_events import notify_order, deliver_to, run_bg
+from core import parse_dt, STAFF_ROLES
 
 router = APIRouter(prefix="/api")
 STAFF = require_roles("admin", "ventas")
 WORKER_FIELDS = {"stage", "progreso", "notas"}
+IMPORT_DEPT = "Importación de máquinas"
+
+
+def is_import(o: dict) -> bool:
+    return o.get("tipo_trabajo") == "importacion" or o.get("tipo") == IMPORT_DEPT
 
 
 class OrderIn(BaseModel):
@@ -36,6 +42,9 @@ class OrderIn(BaseModel):
     grabado: Optional[str] = Field(default=None, max_length=200)
     metodo_pago_anticipo: Optional[str] = Field(default=None, max_length=40)
     anticipo: Optional[float] = Field(default=None, ge=0)
+    proveedor: Optional[str] = Field(default=None, max_length=120)
+    costo_estimado: Optional[float] = Field(default=None, ge=0)
+    fecha_llegada_estimada: Optional[str] = None
 
 
 class OrderUpdate(BaseModel):
@@ -59,6 +68,9 @@ class OrderUpdate(BaseModel):
     grabado: Optional[str] = Field(default=None, max_length=200)
     metodo_pago_anticipo: Optional[str] = Field(default=None, max_length=40)
     import_status: Optional[str] = Field(default=None, max_length=40)
+    proveedor: Optional[str] = Field(default=None, max_length=120)
+    costo_estimado: Optional[float] = Field(default=None, ge=0)
+    fecha_llegada_estimada: Optional[str] = None
 
 
 class AbonoIn(BaseModel):
@@ -139,12 +151,19 @@ async def op_create_order(data: dict, user) -> dict:
     await db.orders.insert_one(order)
     order.pop("_id", None)
     
-    notify_order(order, "creado", f"🆕 Nuevo pedido creado: {folio} - {order['cliente']}", user["id"])
+    first = step_stage(steps[1]) if steps and len(steps) > 1 else None
+    if is_import(order):
+        etapa = f"{steps[0]} (sigue: {steps[1]})" if steps else order.get("stage")
+        notify_order(order, "importacion", f"📦 Nueva importación {folio}: {order['descripcion']} - Etapa: {etapa}", user["id"],
+                     dept=IMPORT_DEPT, assigned=order.get("asignado_a"), include_actor=True)
+    else:
+        notify_order(order, "creado", f"🆕 Nuevo pedido creado: {folio} - {order['cliente']}", user["id"],
+                     dept=first, assigned=order.get("asignado_a"), include_actor=True)
     
     return enrich_order(order)
 
 
-async def op_update_order(order_id: str, update: dict, user) -> dict:
+async def op_update_order(order_id: str, update: dict, user, label: str = None) -> dict:
     order = await get_order_or_404(order_id)
     if not can_work_on(user, order):
         raise HTTPException(403, "Este trabajo no está asignado a ti ni a tu departamento")
@@ -207,10 +226,17 @@ async def op_update_order(order_id: str, update: dict, user) -> dict:
         folio, cliente = order.get("folio") or "S/N", order.get("cliente")
         if nuevo == "Entregado":
             notify_order(order, "entregado", f"✅ {folio} entregado al cliente: {cliente}", user["id"])
+        elif is_import(order):
+            notify_order(order, "importacion", f"📦 Importación {folio} avanzó a {label or nuevo}", user["id"], dept=IMPORT_DEPT,
+                         assigned=update.get("asignado_a", order.get("asignado_a")))
         else:
             notify_order(order, "avance", f"📌 {folio} avanzó a {nuevo}: {cliente}", user["id"], dept=nuevo,
                          assigned=update.get("asignado_a", order.get("asignado_a")))
     
+    imp = update.get("import_status")
+    if imp and imp != order.get("import_status"):
+        notify_order(order, "importacion", f"📦 Importación {order.get('folio') or 'S/N'} avanzó a {imp}", user["id"],
+                     dept=IMPORT_DEPT, assigned=order.get("asignado_a"))
     return enrich_order(await get_order_or_404(order_id))
 
 
@@ -220,6 +246,64 @@ async def op_add_abono(order_id: str, monto: float, nota: str, user) -> dict:
     await db.orders.update_one({"id": order_id}, {"$push": {"abonos": abono, "historial": log_entry(user, f"Abono Q{monto:,.2f}")},
                                                   "$set": {"updated_at": now_iso()}})
     return enrich_order(await get_order_or_404(order_id))
+
+
+# ---------- Pedidos atrasados ----------
+def step_label(o: dict) -> str:
+    steps = route_steps(o)
+    return steps[current_step(o, steps)] if steps else o.get("stage")
+
+
+async def overdue_orders() -> list:
+    now = datetime.now(timezone.utc)
+    orders = await db.orders.find({"is_archived": {"$ne": True}, "stage": {"$nin": ["Terminado", "Entregado", "Cancelado"]},
+                                   "fecha_entrega": {"$nin": [None, ""]}}, {"_id": 0, "historial": 0}).to_list(2000)
+    return [o for o in orders if (d := parse_dt(o.get("fecha_entrega"))) and d < now]
+
+
+async def check_overdue_orders() -> int:
+    """Avisa (1 vez al día por pedido) al asignado, a su departamento y a admin/ventas."""
+    await db.overdue_alerts.create_index([("order_id", 1), ("fecha", 1)], unique=True)
+    now = datetime.now(timezone.utc)
+    hoy = now.date().isoformat()
+    staff = await db.users.find({"role": {"$in": list(STAFF_ROLES)}, "activo": {"$ne": False}}, {"_id": 0, "id": 1}).to_list(300)
+    sent = 0
+    for o in await overdue_orders():
+        r = await db.overdue_alerts.update_one({"order_id": o["id"], "fecha": hoy}, {"$setOnInsert": {"created_at": now_iso()}}, upsert=True)
+        if not r.upserted_id:
+            continue
+        dept_users = await db.users.find({"departamento": o.get("stage"), "activo": {"$ne": False}}, {"_id": 0, "id": 1}).to_list(300)
+        ids = list(dict.fromkeys([i for i in [o.get("asignado_a")] if i] + [u["id"] for u in dept_users] + [u["id"] for u in staff]))
+        dias = max((now - parse_dt(o["fecha_entrega"])).days, 1)
+        msg = (f"⚠️ Tu pedido {o.get('folio') or 'S/N'} está atrasado {dias} {'día' if dias == 1 else 'días'} en {step_label(o)}. "
+               f"Responsable: {o.get('asignado_nombre') or 'Sin asignar'}.")
+        await deliver_to(ids, "atrasado", "Pedido atrasado", msg, f"/pedidos?pedido={o['id']}", o["id"])
+        sent += 1
+    return sent
+
+
+async def _safe_overdue_check():
+    try:
+        await check_overdue_orders()
+    except Exception as e:
+        logger.error(f"Error revisando atrasados: {e}")
+
+
+def overdue_check_bg():
+    run_bg(_safe_overdue_check())
+
+
+def my_depts(user) -> set:
+    d = user.get("departamento")
+    return set(d) if isinstance(d, list) else ({d} if d else set())
+
+
+@router.post("/orders/overdue/check")
+async def overdue_check(user=Depends(current_user)):
+    await _safe_overdue_check()
+    depts = my_depts(user)
+    mine = [o for o in await overdue_orders() if o.get("asignado_a") == user["id"] or o.get("stage") in depts]
+    return {"mios": len(mine), "pedidos": [{"id": o["id"], "folio": o.get("folio"), "etapa": step_label(o)} for o in mine]}
 
 
 # ---------- Routes ----------
@@ -313,9 +397,13 @@ async def advance_order(order_id: str, payload: AvanzarIn, user=Depends(current_
         raise HTTPException(400, "Este pedido ya está terminado")
     nxt = steps[cur + 1]
     if step_stage(nxt) != order.get("stage"):
-        return hide_money(await op_update_order(order_id, {"stage": step_stage(nxt)}, user), user)
-    notify_order(order, "avance", f"📌 {order.get('folio') or 'S/N'} avanzó a {nxt}: {order.get('cliente')}", user["id"],
-                 dept=order.get("stage"), assigned=order.get("asignado_a"))
+        return hide_money(await op_update_order(order_id, {"stage": step_stage(nxt)}, user, label=nxt), user)
+    if is_import(order):
+        notify_order(order, "importacion", f"📦 Importación {order.get('folio') or 'S/N'} avanzó a {nxt}", user["id"],
+                     dept=IMPORT_DEPT, assigned=order.get("asignado_a"))
+    else:
+        notify_order(order, "avance", f"📌 {order.get('folio') or 'S/N'} avanzó a {nxt}: {order.get('cliente')}", user["id"],
+                     dept=order.get("stage"), assigned=order.get("asignado_a"))
     return await save_step(order_id, {"paso": cur + 1}, f"✅ Listo: {steps[cur]} → {nxt}", user)
 
 

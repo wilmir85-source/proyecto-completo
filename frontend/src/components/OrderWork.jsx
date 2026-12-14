@@ -115,6 +115,14 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         </select>
       </div>
 
+      {(order.proveedor || order.costo_estimado != null || order.fecha_llegada_estimada) && (
+        <div className="col-span-2 grid grid-cols-3 gap-2 bg-blue-950/20 border border-blue-900/50 p-3 rounded-lg text-sm" data-testid="import-info">
+          <div><Label>Proveedor</Label><div className="text-zinc-200">{order.proveedor || "—"}</div></div>
+          <MoneyGate><div><Label>Costo estimado</Label><div className="text-zinc-200">{order.costo_estimado != null ? `Q ${Number(order.costo_estimado).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}</div></div></MoneyGate>
+          <div><Label>Llegada estimada</Label><div className="text-zinc-200">{order.fecha_llegada_estimada ? new Date(order.fecha_llegada_estimada).toLocaleDateString("es") : "—"}</div></div>
+        </div>
+      )}
+
       {legacyImport && (
         <div className="col-span-2 bg-blue-950/20 border border-blue-900/50 p-3 rounded-lg">
           <Label>Seguimiento del paquete (interno)</Label>

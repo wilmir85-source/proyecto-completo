@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, Check, CheckCheck } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useInbox } from "@/hooks/useInbox";
 
-const ICONS = { creado: "🆕", avance: "📌", pausa: "⏸️", reanudado: "▶️", regreso: "🔄", entregado: "✅", cancelado: "🗑️", requisicion: "📦", recordatorio: "⏸️", reporte: "📊", solicitud: "📝" };
+const ICONS = { creado: "🆕", avance: "📌", pausa: "⏸️", reanudado: "▶️", regreso: "🔄", entregado: "✅", cancelado: "🗑️", requisicion: "📦", recordatorio: "⏸️", reporte: "📊", solicitud: "📝", importacion: "📦", atrasado: "⚠️" };
 
 const timeAgo = (iso) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -30,19 +30,30 @@ const groupItems = (items) => items.reduce((acc, n) => {
   return acc;
 }, []);
 
-const InboxItem = ({ n, onOpen }) => (
-  <button onClick={() => onOpen(n)} data-testid={`inbox-item-${n.id}`}
-    className={`w-full text-left flex gap-3 p-3.5 rounded-xl min-h-[64px] transition-colors ${n.leida ? "hover:bg-white/5" : "bg-[#c5a572]/10 hover:bg-[#c5a572]/15"}`}>
-    <span className="mt-0.5 shrink-0 w-10 h-10 rounded-full bg-[#c5a572]/15 border border-[#c5a572]/30 flex items-center justify-center text-lg" aria-hidden="true">
-      {ICONS[n.tipo] || "🔔"}
-    </span>
-    <span className="flex-1 min-w-0">
-      <span className={`block text-sm leading-snug ${n.leida ? "text-zinc-300" : "text-white font-semibold"}`}>{n.titulo}</span>
-      <span className={`block text-sm text-zinc-400 mt-0.5 whitespace-pre-line ${n.tipo === "reporte" ? "" : "line-clamp-2"}`}>{ICONS[n.tipo] && n.mensaje.startsWith(ICONS[n.tipo]) ? n.mensaje.slice(ICONS[n.tipo].length).trim() : n.mensaje}</span>
-      <span className="block text-xs text-zinc-400 mt-1">{timeAgo(n.created_at)}</span>
-    </span>
-    {!n.leida && <span className="mt-2 w-2.5 h-2.5 rounded-full bg-[#c5a572] shrink-0" aria-label="Sin leer" />}
-  </button>
+const fullDate = (iso) => new Date(iso).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const folioOf = (n) => (n.mensaje.match(/MJ-\d+/) || [])[0];
+
+const InboxItem = ({ n, onOpen, onRead }) => (
+  <div className={`flex gap-3 p-3.5 rounded-xl min-h-[64px] transition-colors ${n.leida ? "hover:bg-white/5" : "bg-[#c5a572]/10 hover:bg-[#c5a572]/15"}`} data-testid={`inbox-item-${n.id}`}>
+    <button onClick={() => onOpen(n)} className="flex-1 min-w-0 flex gap-3 text-left" data-testid={`inbox-open-${n.id}`}>
+      <span className="mt-0.5 shrink-0 w-10 h-10 rounded-full bg-[#c5a572]/15 border border-[#c5a572]/30 flex items-center justify-center text-lg" aria-hidden="true">
+        {ICONS[n.tipo] || "🔔"}
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className={`block text-sm leading-snug ${n.leida ? "text-zinc-300" : "text-white font-semibold"}`}>
+          {folioOf(n) && <span className="font-mono text-[#c5a572] mr-1.5">{folioOf(n)}</span>}{n.titulo}
+        </span>
+        <span className={`block text-sm text-zinc-400 mt-0.5 whitespace-pre-line ${n.tipo === "reporte" ? "" : "line-clamp-3"}`}>{ICONS[n.tipo] && n.mensaje.startsWith(ICONS[n.tipo]) ? n.mensaje.slice(ICONS[n.tipo].length).trim() : n.mensaje}</span>
+        <span className="block text-xs text-zinc-400 mt-1">{fullDate(n.created_at)} · {timeAgo(n.created_at)}</span>
+      </span>
+    </button>
+    {!n.leida && (
+      <button onClick={() => onRead(n.id)} title="Marcar como leída" aria-label="Marcar como leída" data-testid={`inbox-read-${n.id}`}
+        className="shrink-0 self-start w-9 h-9 rounded-full flex items-center justify-center text-[#c5a572] hover:bg-[#c5a572]/15 transition-colors">
+        <Check className="w-4 h-4" />
+      </button>
+    )}
+  </div>
 );
 
 export const NotificationBell = () => {
@@ -90,7 +101,7 @@ export const NotificationBell = () => {
           {groupItems(items).map((g) => (
             <div key={g.label} className="mb-2" data-testid={`notification-group-${g.label}`}>
               <div className="px-3 pt-2 pb-1 text-xs uppercase tracking-widest text-zinc-400">{g.label}</div>
-              <div className="space-y-1.5">{g.items.map((n) => <InboxItem key={n.id} n={n} onOpen={openItem} />)}</div>
+              <div className="space-y-1.5">{g.items.map((n) => <InboxItem key={n.id} n={n} onOpen={openItem} onRead={markRead} />)}</div>
             </div>
           ))}
         </div>

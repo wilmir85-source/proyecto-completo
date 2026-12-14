@@ -32,7 +32,9 @@ JWT_EXP_HOURS = 24 * 7
 
 # 1. AGREGAMOS "Entregado" AL FINAL DE LAS ETAPAS
 STAGES = ["Ventas", "Diseño 3D", "Ceras", "Inyección", "Vulcanizado", "Casting",
-          "Fabricación", "Grabado Láser", "Reparaciones", "Importación de máquinas", "Terminado", "Entregado"]
+          "Fabricación", "Grabado Láser", "Reparaciones", "Importación de máquinas",
+          "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente",
+          "Terminado", "Entregado"]
           
 ORDER_TYPES = ["Diseño", "Fabricación", "Reparación", "Grabado", "Importación de máquinas", "Otro"]
 LEGACY_STAGES = {"3D": "Diseño 3D", "Láser": "Grabado Láser"}
@@ -265,7 +267,7 @@ MONEY_RX = re.compile(r"Q\s?\d|abono|saldo", re.I)
 def hide_money(order: dict, user) -> dict:
     if is_staff(user):
         return order
-    order.update({"precio": 0, "abonos": [], "abonado": 0, "saldo": 0, "estado_pago": "sin_precio"})
+    order.update({"precio": 0, "abonos": [], "abonado": 0, "saldo": 0, "estado_pago": "sin_precio", "costo_estimado": None})
     order["historial"] = [h for h in order.get("historial") or [] if not MONEY_RX.search(h.get("accion") or "")]
     return order
 

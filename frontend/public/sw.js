@@ -10,9 +10,11 @@ self.addEventListener('push', function(event) {
       requireInteraction: true,
       sound: 'default' // <-- ESTO HACE QUE SUENE EN IPHONE Y ANDROID
     };
-    event.waitUntil(
-      self.registration.showNotification(data.title, options)
-    );
+    event.waitUntil(Promise.all([
+      self.registration.showNotification(data.title, options),
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+        .then((cs) => cs.forEach((c) => c.postMessage({ type: 'push-received' })))
+    ]));
   }
 });
 

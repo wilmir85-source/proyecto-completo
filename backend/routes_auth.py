@@ -8,6 +8,7 @@ from pydantic import BaseModel, EmailStr, Field
 from core import (db, STAGES, ROLES, now_iso, new_id, hash_password, verify_password, create_token,
                   current_user, require_roles, public_user)
 from emailer import send_email
+from routes_orders import overdue_check_bg
 
 router = APIRouter(prefix="/api")
 MAX_ATTEMPTS = 5
@@ -73,6 +74,7 @@ async def login(payload: LoginIn):
     if user.get("activo") is False:
         raise HTTPException(403, "Usuario desactivado. Habla con el administrador")
     await db.login_attempts.delete_one({"identifier": email})
+    overdue_check_bg()
     return auth_response(user)
 
 
