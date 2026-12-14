@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
@@ -97,12 +97,31 @@ const ManualProgress = ({ order, patch }) => {
 export const OrderWork = ({ order, staff, users, onChange }) => {
   const { notifyFinished } = useFinishOrder();
   const patch = async (body, msg) => {
+    setBusy(true);
     try {
-      const { data } = await api.patch(`/orders/${order.id}`, body);
+      const { data } = await api.patch(`/orders/${orderRef.current.id}`, body);
       toast.success(msg);
       if (body.stage === "Terminado") notifyFinished(data);
-      onChange();
-    } catch (e) { toast.error(apiError(e)); }
+      onChange?.();
+    } catch (e) {
+      toast.error(apiError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // ✅ REABRIR PEDIDO (solo Admin/Ventas)
+  const reabrirPedido = async () => {
+    if (!confirm("¿Seguro que deseas reabrir este pedido? Volverá a Ventas y se reiniciará el proceso.")) return;
+    setBusy(true);
+    try {
+      await api.post(`/orders/${order.id}/reabrir`);
+      toast.success("Pedido reabierto y enviado a Ventas");
+      onChange?.();
+    } catch (e) {
+      toast.error(apiError(e));
+    }
+    setBusy(false);
   };
   const legacyImport = !order.ruta && order.tipo === "Importación de máquinas";
 
@@ -137,6 +156,38 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         ) : <ManualProgress key={order.progreso} order={order} patch={patch} />}
         <DeadlineProgressBar fecha_entrega={order.fecha_entrega} progreso={order.progreso} stage={order.stage} />
       </div>
+
+      {staff && order.stage === "Terminado" && (
+        <div className="col-span-2 mt-4">
+          <button type="button" disabled={busy}
+            onClick={() => patch({ stage: "Entregado" }, "Pedido entregado al cliente")}
+            className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-bold py-3 rounded-xl shadow-lg disabled:opacity-40 flex items-center justify-center gap-2"
+            data-testid="btn-close-order">
+            {busy && <Loader2 className="w-5 h-5 animate-spin" />}
+            Cerrar Orden y Entregar
+          </button>
+        </div>
+      )}
+
+      {/* ✅ BOTÓN REABRIR PEDIDO (solo Admin/Ventas, solo si está Entregado) */}
+      {staff && closed && (
+        <div className="col-span-2 mt-4">
+          <button type="button" disabled={busy}
+            onClick={reabrirPedido}
+            className="w-full bg-gradient-to-r from-amber-600 to-amber-500 text-black font-bold py-3 rounded-xl shadow-lg disabled:opacity-40 flex items-center justify-center gap-2"
+            data-testid="btn-reabrir-order">
+            {busy && <Loader2 className="w-5 h-5 animate-spin" />}
+            🔄 Reabrir Pedido (Volver a Ventas)
+          </button>
+          <p className="text-[10px] text-zinc-500 text-center mt-1">Solo Admin/Ventas pueden reabrir pedidos entregados</p>
+        </div>
+      )}
+
+      {dialog && (
+        <MotivoDialog kind={dialog} order={order} fixedTarget={repeatOrigin} busy={busy}
+          onClose={() => setDialog(null)}
+          onConfirm={dialog === "pausar" ? confirmarPausa : confirmarRepetir} />
+      )}
     </div>
   );
 };

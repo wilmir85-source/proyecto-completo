@@ -14,6 +14,8 @@ router = APIRouter(prefix="/api")
 STAFF = require_roles("admin", "ventas")
 WORKER_FIELDS = {"stage", "progreso", "notas"}
 
+SUBTIPOS_DISENO_VALIDOS = ["solo_cera", "con_molde", "resina_estandar", "resina_castable"]
+
 
 class OrderIn(BaseModel):
     cliente: str
@@ -103,7 +105,6 @@ async def get_order_or_404(order_id):
     return o
 
 
-# ---------- Core operations (reused by Jarvis tools) ----------
 async def op_create_order(data: dict, user) -> dict:
     check_stage(data.get("stage"))
     check_tipo(data.get("tipo"))
@@ -113,6 +114,10 @@ async def op_create_order(data: dict, user) -> dict:
     if steps:
         data.update({"stage": "Ventas", "paso": 0, "es_castable": data["tipo_trabajo"] == "fundicion",
                      "notas": with_route_tag(data.get("notas"), steps)})
+    
+    if data.get("tipo") == "Diseño con molde" and data.get("sub_tipo_3d"):
+        if data["sub_tipo_3d"] not in SUBTIPOS_DISENO_VALIDOS:
+            raise HTTPException(400, f"sub_tipo_3d inválido. Opciones: {', '.join(SUBTIPOS_DISENO_VALIDOS)}")
     
     counter = await db.counters.find_one_and_update(
         {"_id": "order_folio"},
@@ -222,7 +227,6 @@ async def op_add_abono(order_id: str, monto: float, nota: str, user) -> dict:
     return enrich_order(await get_order_or_404(order_id))
 
 
-# ---------- Routes ----------
 @router.get("/orders")
 async def list_orders(mine: bool = False, user=Depends(current_user)):
     query = {"is_archived": {"$ne": True}}
@@ -282,7 +286,7 @@ async def create_order(payload: OrderIn, user=Depends(STAFF)):
 @router.patch("/orders/{order_id}")
 async def update_order(order_id: str, payload: OrderUpdate, user=Depends(current_user)):
     update = payload.model_dump(exclude_unset=True)
-    update = {k: v for k, v in update.items() if v is not None or k in ("asignado_a", "peso_metal", "fecha_entrega")}
+    update = {k: v for k, v in update.items() if v is not None or k in ("asignado_a", "peso_metal", "fecha_entrega", "es_castable", "sub_tipo_3d", "requiere_anticipo")}
     return hide_money(await op_update_order(order_id, update, user), user)
 
 

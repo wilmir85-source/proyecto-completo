@@ -24,14 +24,27 @@ GOLD = colors.HexColor("#B45309")
 INK = colors.HexColor("#18181B")
 MUTED = colors.HexColor("#71717A")
 LINE = colors.HexColor("#E4E4E7")
+AMBER = colors.HexColor("#D97706")
+EMERALD = colors.HexColor("#059669")
+BLUE = colors.HexColor("#2563EB")
 
 H1 = ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=18, textColor=INK, leading=22)
 H2 = ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=11, textColor=GOLD, spaceBefore=12, spaceAfter=6)
 BODY = ParagraphStyle("body", fontName="Helvetica", fontSize=10, textColor=INK, leading=14)
 SMALL = ParagraphStyle("small", fontName="Helvetica", fontSize=8, textColor=MUTED, leading=10)
+ALERT_TITLE = ParagraphStyle("alert_title", fontName="Helvetica-Bold", fontSize=10, textColor=colors.white, leading=13)
+ALERT_BODY = ParagraphStyle("alert_body", fontName="Helvetica", fontSize=9, textColor=colors.white, leading=12)
+OBS_BODY = ParagraphStyle("obs_body", fontName="Helvetica", fontSize=10, textColor=INK, leading=14, leftIndent=10, rightIndent=10)
 
 
 MANDALA = (Path(__file__).parent / "assets" / "mandala.png").read_bytes()
+
+SUBTIPOS_LABELS = {
+    "solo_cera": "Solo cera (Termina en Inyección)",
+    "con_molde": "Con todo y molde (Termina en Inyección)",
+    "resina_estandar": "Resina estándar (Solo impresión)",
+    "resina_castable": "Resina castable (Va a Casting/Fundición)",
+}
 
 
 def compress(data: bytes) -> io.BytesIO | None:
@@ -133,6 +146,8 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
                               ("BOTTOMPADDING", (0, 0), (-1, -1), 10)]))
     
     peso = f"{o['peso_metal']} g" if o.get("peso_metal") else None
+    sub_tipo_label = SUBTIPOS_LABELS.get(o.get("sub_tipo_3d"), "")
+    route = parse_route_from_notas(o.get("notas", ""))
     
     story = [head, Spacer(1, 0.35 * cm), client_specs_box(o, width),
              Paragraph("Datos del cliente", H2),
@@ -159,7 +174,6 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
 
     # --- SECCIÓN FINANCIERA (Solo para Admin y Ventas) ---
     if is_staff:
-        total = float(o.get("precio") or 0)
         abonado = o.get("abonado", 0)
         saldo = o.get("saldo", 0)
         
@@ -168,16 +182,23 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
             ("Abonado", f"Q{abonado:,.2f}"),
             ("Saldo Pendiente", f"Q{saldo:,.2f}")
         ]
-        story.append(Paragraph("Estado de Cuenta", H2))
+        story.append(Paragraph("Estado de Cuenta (interno)", H2))
         story.append(kv_table(fin_rows, [4 * cm, width - 4 * cm]))
 
-    # --- FOTOS ---
-    story += [Paragraph(f"Fotos de referencia ({len(photos)})", H2),
-              photo_grid(photos, width) if photos else Paragraph("Sin fotos de referencia.", SMALL)]
+    # ✅ FOTOS DE REFERENCIA (siempre visibles para evitar reclamos)
+    if photos:
+        story.append(Paragraph("📸 Fotos de referencia del cliente", H2))
+        story.append(Paragraph("Las siguientes imágenes fueron proporcionadas por el cliente como referencia del trabajo solicitado:", SMALL))
+        story.append(Spacer(1, 0.2 * cm))
+        story.append(photo_grid(photos, width))
+        story.append(Spacer(1, 0.3 * cm))
+    else:
+        story.append(Paragraph("Fotos de referencia", H2))
+        story.append(Paragraph("Sin fotos de referencia.", SMALL))
     
     # --- FIRMAS ---
     story += [Spacer(1, 1.2 * cm),
-              Table([["Firma del joyero: ______________________", "Revisado por: ______________________"]],
+              Table([["Firma del cliente: ______________________", "Firma del joyero: ______________________"]],
                     colWidths=[width / 2] * 2, style=[("FONTSIZE", (0, 0), (-1, -1), 9), ("TEXTCOLOR", (0, 0), (-1, -1), MUTED)])]
     
     doc.build(story)
@@ -190,7 +211,6 @@ async def order_pdf(order_id: str, tz: str = Query("America/Mexico_City"), user=
     if not can_work_on(user, o):
         raise HTTPException(403, "Este trabajo no está asignado a ti ni a tu departamento")
     
-    # Verificamos si el usuario es Admin o Ventas
     is_staff = user.get("role") in ("admin", "ventas")
     
     try:
@@ -200,7 +220,6 @@ async def order_pdf(order_id: str, tz: str = Query("America/Mexico_City"), user=
         
     photos = [p for p in await asyncio.gather(*(load_photo(f["path"]) for f in o["fotos"][:12])) if p]
     
-    # Pasamos el parámetro is_staff a la función build_pdf
     pdf = await asyncio.to_thread(build_pdf, o, photos, zone, MANDALA, await get_settings(), is_staff)
     
     base = re.sub(r"[^A-Za-z0-9_-]+", "_", unicodedata.normalize("NFKD", o["cliente"]).encode("ascii", "ignore").decode()).strip("_")

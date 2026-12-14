@@ -101,7 +101,7 @@ export default function Moldes() {
           allExtractedMolds = [...allExtractedMolds, ...r.data.moldes];
           if (!mainTitle && r.data.titulo) mainTitle = r.data.titulo;
         } else {
-          toast.warning(`No se detectaron moldes en la foto ${i + 1}. Puedes agregarlos a mano.`);
+          toast.warning(`No se detectaron moldes en la foto ${i + 1}.`);
         }
       } catch (error) {
         toast.error(`Error al leer la foto ${i + 1}`);
@@ -124,9 +124,6 @@ export default function Moldes() {
     if (singleFileRef.current) singleFileRef.current.value = "";
     if (multipleFileRef.current) multipleFileRef.current.value = "";
   };
-
-  const handleSingleFile = (e) => processFiles(Array.from(e.target.files));
-  const handleMultipleFiles = (e) => processFiles(Array.from(e.target.files));
 
   const saveBatch = async () => {
     setSaving(true);
@@ -160,8 +157,33 @@ export default function Moldes() {
     setBatchMoldes(nuevos);
   };
 
-  const removeBatchItem = (index) => {
-    setBatchMoldes(batchMoldes.filter((_, i) => i !== index));
+  const openNewModal = () => {
+    setEditing(null);
+    setFormData({ numero: "", tipo: selectedCategory !== "TODOS" ? selectedCategory : "", carrera: "", medida: "", notas: "", foto_url: "" });
+    setIsEditMode(true);
+    setModalOpen(true);
+    if (isMobile) setDrawerOpen(false);
+  };
+
+  const openViewModal = (m) => {
+    setEditing(m);
+    setFormData({ numero: m.numero || "", tipo: m.tipo || "", carrera: m.carrera || "", medida: m.medida || "", notas: m.notas || "", foto_url: m.foto_url || "" });
+    setIsEditMode(false);
+    setModalOpen(true);
+  };
+
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const r = await api.post("/molds/upload-photo", fd, { headers: { "Content-Type": "multipart/form-data" } });
+      setFormData({ ...formData, foto_url: r.data.url });
+      toast.success("Foto subida");
+    } catch { toast.error("Error al subir foto"); }
+    finally { setUploadingPhoto(false); }
   };
 
   const s = {
@@ -267,12 +289,30 @@ export default function Moldes() {
       <NewMoldeDialog open={newOpen} onClose={() => setNewOpen(false)} libraries={libraries} defaultLib={currentLib?.id || ""} defaultCat={f.cat} onCreated={loadMolds} />
       <MoldeDetail moldId={detailId} libraries={libraries} onClose={() => setDetailId(null)} onChanged={loadMolds} onOpenOther={setDetailId} />
 
+      {/* Modal nueva colección */}
+      {showNewLib && (
+        <div style={s.modalBg} onClick={() => setShowNewLib(false)}>
+          <div style={s.modal} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+              <h2 style={{ color: "#c5a572", margin: 0, fontSize: "20px", fontFamily: "'Cormorant Garamond', serif" }}>Nueva Colección</h2>
+              <button style={s.closeBtn} onClick={() => setShowNewLib(false)}><X className="w-5 h-5" /></button>
+            </div>
+            <input autoFocus style={s.input} value={newLibName} onChange={(e) => setNewLibName(e.target.value)} placeholder="Nombre de la colección..." onKeyDown={(e) => e.key === 'Enter' && handleCreateLibrary()} />
+            <div style={{ display: "flex", gap: "10px", marginTop: "20px" }}>
+              <button onClick={handleCreateLibrary} style={{ ...s.btnPrimary, flex: 1 }}>Crear</button>
+              <button onClick={() => setShowNewLib(false)} style={{ ...s.btnSecondary, flex: 1 }}>Cancelar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal batch OCR */}
       {batchOpen && (
         <div style={s.modalBg} data-testid="scan-review">
           <div style={s.modal}>
-            <div style={{ background: "var(--m-surface-2)", padding: "15px", borderRadius: "8px", marginBottom: "15px", borderLeft: "4px solid var(--m-gold)" }}>
-              <label style={{ ...s.label, marginTop: 0 }}>Título General de la Hoja</label>
-              <input style={s.input} value={batchTitle} onChange={(e) => setBatchTitle(e.target.value)} placeholder="Ej. Anillo Graduación de Mujer" />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+              <h2 style={{ color: "#c5a572", margin: 0, fontSize: "20px", fontFamily: "'Cormorant Garamond', serif" }}>Revisar Lista Escaneada</h2>
+              <button style={s.closeBtn} onClick={() => setBatchOpen(false)}><X className="w-5 h-5" /></button>
             </div>
 
             <p style={{ color: "var(--m-muted)", fontSize: "14px", marginBottom: "15px" }}>Se encontraron <b>{batchMoldes.length}</b> moldes. Se guardarán en <b style={{ color: "var(--m-gold)" }} data-testid="scan-review-collection">{scanLibName}</b>. Corrige cualquier error antes de guardar.</p>
@@ -280,11 +320,10 @@ export default function Moldes() {
             <div style={{ display: "flex", flexDirection: "column" }}>
               {batchMoldes.map((m, idx) => (
                 <div key={idx} style={s.batchCard}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <span style={{ color: "var(--m-gold)", fontWeight: "bold", fontSize: "12px" }}>MOLDE {idx + 1}</span>
-                    <button onClick={() => removeBatchItem(idx)} style={{ background: "none", border: "none", color: "var(--m-danger)", cursor: "pointer", fontSize: "16px" }}>❌ Borrar</button>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                    <span style={{ color: "#c5a572", fontWeight: 700, fontSize: "12px", letterSpacing: "1px" }}>MOLDE {idx + 1}</span>
+                    <button onClick={() => setBatchMoldes(batchMoldes.filter((_, i) => i !== idx))} style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "12px", fontWeight: 700 }}>Quitar</button>
                   </div>
-
                   <div style={s.row}>
                     <div style={s.col}><label style={s.label}>N° Molde</label><input style={s.input} value={m.numero} onChange={(e) => updateBatchItem(idx, 'numero', e.target.value)} placeholder="Vacío = automático" /></div>
                     <div style={s.col}><label style={s.label}>Medida</label><input style={s.input} value={m.medida} onChange={(e) => updateBatchItem(idx, 'medida', e.target.value)} placeholder="Ej. 10x8" /></div>

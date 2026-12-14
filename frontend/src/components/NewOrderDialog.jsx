@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, Image as ImageIcon, Camera, X } from "lucide-react";
+import { Plus, Image as ImageIcon, Camera, X, Route, AlertCircle } from "lucide-react";
 import { uploadOrderPhotos } from "@/components/OrderPhotos";
 import { RouteChain } from "@/components/RouteChain";
 import { ResinTag } from "@/components/ResinTag";
@@ -80,11 +80,32 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
   const [clients, setClients] = useState([]);
   useEffect(() => { if (open) api.get("/clients").then((r) => setClients(r.data)).catch(() => {}); }, [open]);
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v?.target ? v.target.value : v }));
+  
   const pickClient = (e) => {
     const name = e.target.value;
     const c = clients.find((x) => x.nombre.toLowerCase() === name.toLowerCase());
     setForm((f) => ({ ...f, cliente: name, telefono_cliente: c?.telefono || f.telefono_cliente, correo_cliente: c?.email || f.correo_cliente }));
   };
+
+  // ✅ Calcular ruta en vivo
+  const rutaPreview = useMemo(() => {
+    return buildRoute(form.tipo, form.es_castable, form.sub_tipo_3d || undefined);
+  }, [form.tipo, form.es_castable, form.sub_tipo_3d]);
+
+  // ✅ Determinar si debe mostrar campos de joyería
+  const mostrarCamposJoyeria = useMemo(() => {
+    if (form.tipo === "Fabricación") return true;
+    if (form.tipo === "Diseño con molde") {
+      return SUBTIPOS_JOYERIA.includes(form.sub_tipo_3d);
+    }
+    return false;
+  }, [form.tipo, form.sub_tipo_3d]);
+
+  // ✅ Determinar si debe mostrar selector de subtipo
+  const mostrarSubtipo = form.tipo === "Diseño con molde";
+
+  // ✅ Validación: si es "Diseño con molde", sub_tipo_3d es obligatorio
+  const subtipoRequerido = mostrarSubtipo && !form.sub_tipo_3d;
 
   const create = async () => {
     if (!form.cliente || !form.descripcion) return toast.error("Completa cliente y descripción");
@@ -93,6 +114,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
     const precio = num(form.precio) || 0;
     if (anticipo > 0 && precio <= 0) return toast.error("Pon el precio total para registrar un anticipo");
     if (anticipo > precio) return toast.error("El anticipo no puede ser mayor al precio");
+    
     setSaving(true);
     try {
       const match = clients.find((x) => x.nombre.toLowerCase() === form.cliente.trim().toLowerCase());
@@ -108,16 +130,23 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
       setMoldeId("");
       const subidas = photos.length ? await uploadOrderPhotos(data.id, photos) : 0;
       toast.success(`Pedido ${data.folio || ""} creado${subidas ? ` con ${subidas} foto(s)` : ""}`.replace("  ", " "));
-      setOpen(false); onClosed?.(); setForm(EMPTY); setPhotos([]);
+      setOpen(false); 
+      onClosed?.(); 
+      setForm(EMPTY); 
+      setPhotos([]);
       onCreated();
-    } catch (e) { toast.error(apiError(e, "Error al crear")); }
+    } catch (e) { 
+      toast.error(apiError(e, "Error al crear")); 
+    }
     setSaving(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) onClosed?.(); }}>
       <DialogTrigger asChild>
-        <Button className="bg-amber-600 hover:bg-[#c5a572] text-black font-medium" data-testid="btn-new-order"><Plus className="w-4 h-4 mr-1" /> Nuevo pedido</Button>
+        <Button className="bg-amber-600 hover:bg-[#c5a572] text-black font-medium" data-testid="btn-new-order">
+          <Plus className="w-4 h-4 mr-1" /> Nuevo pedido
+        </Button>
       </DialogTrigger>
       <DialogContent className="z-[100] bg-zinc-950 border-zinc-800 w-[calc(100vw-1.5rem)] max-w-xl max-h-[88dvh] overflow-y-auto overscroll-contain rounded-2xl p-4 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] [&>*]:min-w-0" data-testid="new-order-dialog">
         <DialogHeader><DialogTitle className="font-display text-2xl">Nuevo pedido</DialogTitle></DialogHeader>
