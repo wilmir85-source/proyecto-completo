@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 from core import db, logger, now_iso, new_id, current_user, require_roles, is_staff, STAFF_ROLES
 from routes_notifications import send_push_notification
+from order_events import trim_inbox
 
 router = APIRouter(prefix="/api")
 STAFF = require_roles(*STAFF_ROLES)
@@ -56,6 +57,7 @@ async def notify_staff(req: dict, author_id: str):
             await db.inbox.insert_many(docs)
         for u in recipients:
             await send_push_notification(u["id"], titulo, mensaje, url)
+            await trim_inbox(u["id"])
     except Exception as e:
         logger.error(f"Error notificando requisición: {e}")
 

@@ -1,0 +1,36 @@
+{
+  "summary": "Tested time-per-stage and the order-event notifications (in-app inbox; push can't be checked in preview because there are no VAPID keys). Backend: 8 of 8 new pytest tests pass, and 33 of 33 regression tests from iterations 7 and 11 (requisitions/notifications, work routes) pass. Checked: tiempo_etapas/dias_en_etapa on create, avanzar and regresar; recipients and exact messages for creado/avance/pausa/reanudado/regreso/entregado/cancelado; the user who acted gets nothing; a TEST_ worker in the destination department (Diseño 3D) gets avance and regreso; url, leida and mark-read work; the inbox keeps at most 50 items (checked in the API and in Mongo). UI (as ventas): stuck-board shows stuck-stage-* averages and stuck-order-* links, and clicking one opens the detail with stage-times ('Diseño 3D (en curso)'). The bell groups items under 'Hoy' with emoji icons and relative time. Clicking an inbox item goes to /pedidos?pedido=<id>, opens the detail and lowers the badge (1 to 0). Read-all clears the badge. stage-days-<id> shows '⏱ 4 d en Diseño 3D' in red for >=3 days and grey for 1.4 d. One minor regex bug found in stage_times.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "core.py MOVE_RX / stage_times", "issue": "The lazy regex '^(?:Movió de|🔄 Regresó de) (.+?) a (.+?)' splits wrongly when the source step contains ' a ' (import step 'En Vuelo a GT'). Reproduced: '🔄 Regresó de En Vuelo a GT a Comprada (USA): x' gives a bogus stage 'GT a Comprada (USA)' in tiempo_etapas with the wrong duration. Fix: match known stage/step names (alternation built from STAGES + IMPORT_STEPS), or store from/to as structured fields in the historial entries."},
+      {"endpoint": "order_events.notify_order", "issue": "asyncio.create_task result is not kept, so the event loop holds only a weak reference and the task could be garbage-collected mid-run. Keep tasks in a set, or use FastAPI BackgroundTasks."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "OrderCard light theme", "issues": ["stage-days uses text-red-300 when >=3 days. On the cream light-theme card this is low contrast. Consider text-red-600 dark:text-red-300."]},
+      {"screen": "Notification panel", "issues": ["The emoji appears twice: once as the icon and again at the start of the message. This matches the spec but looks redundant.", "StuckBoard 'Más tiempo detenidos' also lists orders with 0 h. Consider a minimum threshold."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter12_stage_times_order_notifications.py", "/app/test_reports/pytest/iter12.xml"],
+  "action_items": [
+    "Make MOVE_RX robust for step names that contain ' a ' (importación route 'En Vuelo a GT')",
+    "Keep references to the notify_order background tasks",
+    "Optional: give stage-days red text better contrast in light theme"
+  ],
+  "critical_code_review_comments": [
+    "routes_orders.py: in avanzar (same-stage sub-step), pausar and reanudar, notify_order runs before save_step. If the save fails, a notification has already gone out. Minor.",
+    "recipients() handles departamento as a string or a list (Mongo matches array elements). OK.",
+    "Inbox API returns 'no_leidas' (not 'unread'). The frontend useInbox matches it."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter12_stage_times_order_notifications.py"],
+  "success_rate": {"backend": "100% (41/41 incl. regression)", "frontend": "100%"},
+  "seed_data_creation": "Created TEST_ orders (all archived afterwards) and TEST_Disenador users (dept Diseño 3D, registered via /auth/register). After the run, deleted these users by id along with their inbox items. For the UI check, moved the created_at/historial dates of one TEST_ order 4–6 days back. That order is archived now.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: pytest tests/test_iter12_stage_times_order_notifications.py -n 0. The inbox endpoint returns {items, no_leidas}. Seeded users have departamento null, so register a TEST_ user with a departamento to test department recipients. The ventas inbox fills up to 50 items quickly during tests.",
+  "rca of the issue": "The MOVE_RX bug comes from a non-greedy first group that stops at the first ' a '. Repro: run stage_times on an order whose historial contains '🔄 Regresó de En Vuelo a GT a Comprada (USA): x'."
+}

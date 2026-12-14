@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 from datetime import datetime, timezone, timedelta
 from core import (db, logger, APP_NAME, ALLOWED_IMAGE_TYPES, MAX_PHOTO_BYTES, put_object, get_object, now_iso, shrink_image,
-                  new_id, check_stage, check_tipo, enrich_order, current_user, require_roles, is_staff, can_work_on, decode_token, hide_money)
-from routes_notifications import send_push_notification
+                  new_id, check_stage, check_tipo, enrich_order, check_work_type, route_steps, current_step, step_stage, with_route_tag, WORK_ROUTES, current_user, require_roles, is_staff, can_work_on, decode_token, hide_money)
+from order_events import notify_order
 
 router = APIRouter(prefix="/api")
 STAFF = require_roles("admin", "ventas")
@@ -31,9 +31,13 @@ class OrderIn(BaseModel):
     peso_metal: Optional[float] = Field(default=None, ge=0)
     piedra: Optional[str] = ""
     tipo: Optional[str] = "Fabricación"
-    es_castable: Optional[bool] = False
-    sub_tipo_3d: Optional[str] = None
-    requiere_anticipo: Optional[bool] = True  # ✅ NUEVO
+    tipo_trabajo: Optional[str] = None
+    correo_cliente: Optional[str] = Field(default=None, max_length=160)
+    cantidad_piedras: Optional[int] = Field(default=None, ge=0)
+    medida_talla: Optional[str] = Field(default=None, max_length=60)
+    grabado: Optional[str] = Field(default=None, max_length=200)
+    metodo_pago_anticipo: Optional[str] = Field(default=None, max_length=40)
+    anticipo: Optional[float] = Field(default=None, ge=0)
 
 
 class OrderUpdate(BaseModel):
@@ -50,9 +54,13 @@ class OrderUpdate(BaseModel):
     peso_metal: Optional[float] = Field(default=None, ge=0)
     piedra: Optional[str] = None
     tipo: Optional[str] = None
-    es_castable: Optional[bool] = None
-    sub_tipo_3d: Optional[str] = None
-    requiere_anticipo: Optional[bool] = None  # ✅ NUEVO
+    tipo_trabajo: Optional[str] = None
+    correo_cliente: Optional[str] = Field(default=None, max_length=160)
+    cantidad_piedras: Optional[int] = Field(default=None, ge=0)
+    medida_talla: Optional[str] = Field(default=None, max_length=60)
+    grabado: Optional[str] = Field(default=None, max_length=200)
+    metodo_pago_anticipo: Optional[str] = Field(default=None, max_length=40)
+    import_status: Optional[str] = Field(default=None, max_length=40)
 
 
 class AbonoIn(BaseModel):
@@ -62,6 +70,19 @@ class AbonoIn(BaseModel):
 
 class NotaIn(BaseModel):
     texto: str = Field(min_length=1)
+
+
+class MotivoIn(BaseModel):
+    motivo: str = Field(min_length=2, max_length=300)
+
+
+class AvanzarIn(BaseModel):
+    destino: Optional[str] = None
+
+
+class RegresarIn(BaseModel):
+    motivo: str = Field(min_length=2, max_length=300)
+    destino: str
 
 
 def log_entry(user, accion):
@@ -87,6 +108,12 @@ async def get_order_or_404(order_id):
 async def op_create_order(data: dict, user) -> dict:
     check_stage(data.get("stage"))
     check_tipo(data.get("tipo"))
+    check_work_type(data.get("tipo_trabajo"))
+    anticipo = data.pop("anticipo", None) or 0
+    steps = WORK_ROUTES[data["tipo_trabajo"]][1] if data.get("tipo_trabajo") else None
+    if steps:
+        data.update({"stage": "Ventas", "paso": 0, "es_castable": data["tipo_trabajo"] == "fundicion",
+                     "notas": with_route_tag(data.get("notas"), steps)})
     
     if data.get("tipo") == "Diseño con molde" and data.get("sub_tipo_3d"):
         if data["sub_tipo_3d"] not in SUBTIPOS_DISENO_VALIDOS:
@@ -105,32 +132,19 @@ async def op_create_order(data: dict, user) -> dict:
         "id": new_id(), 
         "folio": folio, 
         "fotos": [], 
-        "abonos": [], 
         "progreso": 0, 
         "creado_por": user["name"],
         "asignado_nombre": await assignee_name(data.get("asignado_a")),
-        "historial": [log_entry(user, "Pedido creado")], 
+        "abonos": [{"id": new_id(), "monto": round(anticipo, 2), "nota": f"Anticipo ({data.get('metodo_pago_anticipo') or 'sin método'})",
+                    "fecha": now_iso(), "registrado_por": user["name"]}] if anticipo > 0 else [],
+        "historial": [log_entry(user, "Pedido creado" + (f" · Ruta: {' → '.join(steps)}" if steps else ""))], 
         "created_at": now_iso(), 
         "updated_at": now_iso()
     }
     await db.orders.insert_one(order)
     order.pop("_id", None)
     
-    async def notificar_creacion():
-        try:
-            admins = await db.users.find({"role": {"$in": ["admin", "ventas"]}, "push_subscription": {"$exists": True}}).to_list(10)
-            for u in admins:
-                await send_push_notification(u["id"], "🆕 Nuevo Pedido", f"Se registró el pedido {folio} para {order['cliente']}.", "/pedidos")
-            
-            dept = order.get("stage")
-            if dept and dept not in ["Ventas", "Diseño 3D"]:
-                dept_users = await db.users.find({"departamento": dept, "push_subscription": {"$exists": True}}).to_list(20)
-                for u in dept_users:
-                    await send_push_notification(u["id"], f"📌 Nuevo trabajo en {dept}", f"Pedido {folio}: {order['cliente']}", "/produccion")
-        except Exception as e:
-            logger.error(f"Error notificando nuevo pedido: {e}")
-
-    asyncio.create_task(notificar_creacion())
+    notify_order(order, "creado", f"🆕 Nuevo pedido creado: {folio} - {order['cliente']}", user["id"])
     
     return enrich_order(order)
 
@@ -143,12 +157,35 @@ async def op_update_order(order_id: str, update: dict, user) -> dict:
         raise HTTPException(403, "Solo puedes actualizar etapa, progreso y notas")
     check_stage(update.get("stage"))
     check_tipo(update.get("tipo"))
-    
-    if update.get("tipo") == "Diseño con molde" and update.get("sub_tipo_3d"):
-        if update["sub_tipo_3d"] not in SUBTIPOS_DISENO_VALIDOS:
-            raise HTTPException(400, f"sub_tipo_3d inválido. Opciones: {', '.join(SUBTIPOS_DISENO_VALIDOS)}")
-    
+    check_work_type(update.get("tipo_trabajo"))
     logs = []
+
+    if update.get("tipo_trabajo") and update["tipo_trabajo"] != order.get("tipo_trabajo"):
+        steps = WORK_ROUTES[update["tipo_trabajo"]][1]
+        etapas = [step_stage(s) for s in steps]
+        stage = update.get("stage") or order.get("stage")
+        if stage not in etapas:
+            stage = "Ventas"
+        update.update({"stage": stage, "paso": etapas.index(stage), "es_castable": update["tipo_trabajo"] == "fundicion",
+                       "notas": with_route_tag(update.get("notas", order.get("notas")), steps)})
+        logs.append(log_entry(user, f"Tipo de trabajo: {WORK_ROUTES[update['tipo_trabajo']][0]} · Ruta: {' → '.join(steps)}"))
+    elif route_steps(order):
+        steps = route_steps(order)
+        update.pop("progreso", None)
+        new_stage = update.get("stage")
+        if new_stage and new_stage != order.get("stage"):
+            if new_stage == "Entregado" and not is_staff(user):
+                raise HTTPException(403, "Solo administración o ventas pueden cerrar el pedido al cliente")
+            if new_stage == "Entregado" and order.get("stage") != "Terminado":
+                raise HTTPException(400, "Solo se puede entregar al cliente un pedido Terminado")
+            etapas = [step_stage(s) for s in steps]
+            if new_stage not in etapas:
+                raise HTTPException(400, f"{new_stage} no es parte de la ruta de este pedido")
+            cur = current_step(order, steps)
+            nxt = next((i for i in range(cur + 1, len(steps)) if etapas[i] == new_stage), None)
+            if nxt is None:
+                raise HTTPException(400, "No se puede regresar manualmente. Usa el botón «Regresar / Pieza arruinada».")
+            update["paso"] = nxt
     
     if "stage" in update and update["stage"] != order.get("stage"):
         logs.append(log_entry(user, f"Movió de {order.get('stage')} a {update['stage']}"))
@@ -170,28 +207,14 @@ async def op_update_order(order_id: str, update: dict, user) -> dict:
         ops["$push"] = {"historial": {"$each": logs}}
     await db.orders.update_one({"id": order_id}, ops)
     
-    async def notificar_actualizacion():
-        try:
-            nuevo_stage = update.get("stage")
-            viejo_stage = order.get("stage")
-
-            if nuevo_stage and nuevo_stage != viejo_stage:
-                if nuevo_stage not in ["Ventas", "Diseño 3D", "Terminado", "Entregado"]:
-                    dept_users = await db.users.find({"departamento": nuevo_stage, "push_subscription": {"$exists": True}}).to_list(20)
-                    for u in dept_users:
-                        await send_push_notification(u["id"], f"📌 Pedido en {nuevo_stage}", f"El pedido {order.get('folio')} de {order['cliente']} te espera.", "/produccion")
-                
-                elif nuevo_stage in ["Terminado", "Entregado"]:
-                    admins = await db.users.find({"role": {"$in": ["admin", "ventas"]}, "push_subscription": {"$exists": True}}).to_list(10)
-                    for u in admins:
-                        await send_push_notification(u["id"], f"✅ Pedido {nuevo_stage}", f"El pedido {order.get('folio')} de {order['cliente']} finalizó.", "/pedidos")
-                    
-                    if order.get("asignado_a"):
-                        await send_push_notification(order["asignado_a"], "🎉 Trabajo Finalizado", f"El pedido {order.get('folio')} terminó.", "/mis-trabajos")
-        except Exception as e:
-            logger.error(f"Error notificando actualización: {e}")
-
-    asyncio.create_task(notificar_actualizacion())
+    nuevo = update.get("stage")
+    if nuevo and nuevo != order.get("stage"):
+        folio, cliente = order.get("folio") or "S/N", order.get("cliente")
+        if nuevo == "Entregado":
+            notify_order(order, "entregado", f"✅ {folio} entregado al cliente: {cliente}", user["id"])
+        else:
+            notify_order(order, "avance", f"📌 {folio} avanzó a {nuevo}: {cliente}", user["id"], dept=nuevo,
+                         assigned=update.get("asignado_a", order.get("asignado_a")))
     
     return enrich_order(await get_order_or_404(order_id))
 
@@ -267,28 +290,85 @@ async def update_order(order_id: str, payload: OrderUpdate, user=Depends(current
     return hide_money(await op_update_order(order_id, update, user), user)
 
 
-# ✅ NUEVO: Endpoint para reabrir pedidos entregados (solo Admin/Ventas)
-@router.post("/orders/{order_id}/reabrir")
-async def reabrir_order(order_id: str, user=Depends(STAFF)):
+async def load_workable(order_id, user):
     order = await get_order_or_404(order_id)
-    if order.get("stage") != "Entregado":
-        raise HTTPException(400, "Solo se pueden reabrir pedidos entregados")
-    
-    await db.orders.update_one(
-        {"id": order_id},
-        {
-            "$set": {
-                "stage": "Ventas",
-                "progreso": 0,
-                "updated_at": now_iso()
-            },
-            "$push": {
-                "historial": log_entry(user, f"🔄 Pedido reabierto por {user['name']} - Volvió a Ventas")
-            }
-        }
-    )
-    
-    return {"ok": True, "message": "Pedido reabierto y enviado a Ventas"}
+    if not can_work_on(user, order):
+        raise HTTPException(403, "Este trabajo no está asignado a ti ni a tu departamento")
+    return order
+
+
+async def save_step(order_id, sets, log, user):
+    await db.orders.update_one({"id": order_id}, {"$set": {**sets, "updated_at": now_iso()}, "$push": {"historial": log_entry(user, log)}})
+    return hide_money(enrich_order(await get_order_or_404(order_id)), user)
+
+
+@router.post("/orders/{order_id}/avanzar")
+async def advance_order(order_id: str, payload: AvanzarIn, user=Depends(current_user)):
+    order = await load_workable(order_id, user)
+    if order.get("pausa"):
+        raise HTTPException(400, "El trabajo está pausado. Reanúdalo antes de enviarlo.")
+    steps = route_steps(order)
+    if not steps:
+        if not payload.destino or payload.destino == order.get("stage"):
+            raise HTTPException(400, "Elige a qué etapa se envía")
+        return hide_money(await op_update_order(order_id, {"stage": payload.destino}, user), user)
+    cur = current_step(order, steps)
+    if order.get("stage") == "Terminado" or cur + 1 >= len(steps):
+        raise HTTPException(400, "Este pedido ya está terminado")
+    nxt = steps[cur + 1]
+    if step_stage(nxt) != order.get("stage"):
+        return hide_money(await op_update_order(order_id, {"stage": step_stage(nxt)}, user), user)
+    notify_order(order, "avance", f"📌 {order.get('folio') or 'S/N'} avanzó a {nxt}: {order.get('cliente')}", user["id"],
+                 dept=order.get("stage"), assigned=order.get("asignado_a"))
+    return await save_step(order_id, {"paso": cur + 1}, f"✅ Listo: {steps[cur]} → {nxt}", user)
+
+
+@router.post("/orders/{order_id}/pausar")
+async def pause_order(order_id: str, payload: MotivoIn, user=Depends(current_user)):
+    order = await load_workable(order_id, user)
+    if order.get("pausa"):
+        raise HTTPException(400, "El trabajo ya está pausado")
+    etapa = enrich_order(dict(order)).get("paso_actual") or order.get("stage")
+    pausa = {"etapa": etapa, "motivo": payload.motivo.strip(), "fecha": now_iso(), "usuario": user["name"]}
+    notas = ((order.get("notas") or "").rstrip() + f"\n[PAUSADO en {etapa}]: {pausa['motivo']}").lstrip()
+    notify_order(order, "pausa", f"⏸️ {order.get('folio') or 'S/N'} pausado en {etapa}: {pausa['motivo']}", user["id"])
+    return await save_step(order_id, {"pausa": pausa, "notas": notas}, f"⏸️ Pausó en {etapa}: {pausa['motivo']}", user)
+
+
+@router.post("/orders/{order_id}/reanudar")
+async def resume_order(order_id: str, user=Depends(current_user)):
+    order = await load_workable(order_id, user)
+    p = order.get("pausa")
+    if not p:
+        raise HTTPException(400, "El trabajo no está pausado")
+    notas = "\n".join(l for l in (order.get("notas") or "").split("\n") if not l.startswith("[PAUSADO en "))
+    notify_order(order, "reanudado", f"▶️ {order.get('folio') or 'S/N'} reanudado en {p['etapa']}", user["id"])
+    return await save_step(order_id, {"pausa": None, "notas": notas}, f"▶️ Reanudó el trabajo en {p['etapa']}", user)
+
+
+@router.post("/orders/{order_id}/regresar")
+async def return_order(order_id: str, payload: RegresarIn, user=Depends(current_user)):
+    order = await load_workable(order_id, user)
+    steps = route_steps(order)
+    motivo = payload.motivo.strip()
+    if steps:
+        cur = current_step(order, steps)
+        valid = [i for i in range(cur) if steps[i] != "Ventas"]
+        dest = next((i for i in valid if steps[i] == payload.destino), None)
+        if dest is None:
+            raise HTTPException(400, "Elige una etapa anterior válida de la ruta")
+        sets, desde = {"paso": dest, "stage": step_stage(steps[dest])}, steps[cur]
+    else:
+        check_stage(payload.destino)
+        if payload.destino == order.get("stage"):
+            raise HTTPException(400, "Elige una etapa distinta a la actual")
+        sets, desde = {"stage": payload.destino}, order.get("stage")
+    notas = ((order.get("notas") or "").rstrip() + f"\n[REPETIR]: {motivo} (Regresó a {payload.destino})").lstrip()
+    sets.update({"progreso": 0, "pausa": None, "notas": notas})
+    result = await save_step(order_id, sets, f"🔄 Regresó de {desde} a {payload.destino}: {motivo}", user)
+
+    notify_order(order, "regreso", f"🔄 {order.get('folio') or 'S/N'} regresó a {payload.destino}: {motivo}", user["id"], dept=sets["stage"])
+    return result
 
 
 @router.delete("/orders/{order_id}")
@@ -299,6 +379,8 @@ async def delete_order(order_id: str, user=Depends(STAFF)):
     )
     if r.modified_count == 0:
         raise HTTPException(404, "Pedido no encontrado")
+    o = await get_order_or_404(order_id)
+    notify_order(o, "cancelado", f"🗑️ {o.get('folio') or 'S/N'} cancelado: {o.get('cliente')}", user["id"])
     return {"ok": True, "message": "Pedido archivado en el historial."}
 
 

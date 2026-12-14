@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 13: tested the 3 urgent fixes (client specs block, proformas PDF/WhatsApp on tablet/mobile, optional receipts). Backend: 10/10 pytest pass (receipts create/validation/list/get/auth, proformas vigencia/list/siguiente, order PDF specs box via pymupdf text extraction). Frontend (Playwright desktop 1920, tablet 820x1180, mobile 390x844): ClientSpecs block renders with exact required styles (bg #FFF9E6, 5px #C0392B left border, 20px padding, title 18px/700 dark red, notes 16px/1.6 black), shows description, Metal/Piedra/Medida/Color (parsed), free-notes block, RUTA line, appears before detail-route, no raw '[RUTA:' anywhere; card-notes 16px without RUTA tag; no receipt button on active MJ-0077. Receipts: MJ-0078 (Entregado) -> entrega enabled / cancelacion disabled, signature drawn, PDF REC-0009_MJ-0078.pdf downloaded + toast, issued list updates and re-download works; MJ-0075 (archived, from /historial) -> only cancelacion enabled, PDF content verified. /recibos lists, search, type filter, empty state, download all work. Proformas: fill->download PROF-YYYY-NNN.pdf saved and listed, preview shows 'Válida hasta' + buttons at bottom, WhatsApp fallback downloads and opens wa.me (phone 502 prefix), vigencia changes date, reload keeps draft, open saved loads form, download saved works, PDF content contains 'Válida hasta'. All core flows PASS; a few minor issues listed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/receipts (no token)", "issue": "Returns 403 'Not authenticated' instead of 401 (HTTPBearer default, app-wide pre-existing behaviour). Non-staff correctly 403."},
+      {"endpoint": "POST /api/receipts", "issue": "No de-duplication: unlimited entrega/cancelacion receipts can be issued for the same order (each consumes a new REC folio). Probably acceptable as 're-issue', but consider returning/reusing the existing receipt or confirming in UI."},
+      {"endpoint": "POST /api/proformas", "issue": "vigencia_dias out of range returns Pydantic English message ('Input should be less than or equal to 365') which the UI toasts verbatim; frontend does not validate 1-365 client side."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ProformaImportacion draft", "issue": "After a proforma is saved, the localStorage draft (proforma_borrador) still holds the same data but not the saved id. On reload the number shows the NEXT number (e.g. PROF-2026-009) with the already-saved data, and pressing Descargar/WhatsApp again creates a DUPLICATE proforma. Fix: store saved id/numero in the draft (restore `saved`) or clear the draft after successful save.", "selector": "[data-testid='btn-download-proforma-pdf']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/proformas saved list + /recibos (tablet & mobile)", "issues": ["Global '+' FAB at bottom-right overlaps the right-side download button of a saved-proforma row while scrolling (user must scroll past it)."]},
+      {"screen": "/historial", "issues": ["Nav label is 'Pedidos entregados' but page lists only archived/cancelled orders (/orders/archived). Delivered order MJ-0078 (stage Entregado, not archived) is NOT there — it's only reachable from the Pedidos board 'Entregado' column. Review request said to open MJ-0078 from Historial: not possible. Label/heading mismatch ('Historial de Pedidos – Pedidos eliminados') may confuse users looking for delivered orders to issue receipts."]},
+      {"screen": "/recibos", "issues": ["Type filter uses a native <select> instead of shadcn Select (minor consistency)."]},
+      {"screen": "Proforma preview (mobile 390)", "issues": ["Table has min-w 520px so totals/price columns require horizontal scroll inside preview; acceptable but could stack on mobile."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter14_specs_proformas_receipts.py", "/app/test_reports/pytest/pytest_iter14.xml"],
+  "action_items": [
+    "Prevent duplicate proformas after reload: persist saved proforma id in proforma_borrador (or clear draft after save)",
+    "Validate vigencia 1-365 in the UI and/or show Spanish error message",
+    "Clarify /historial ('Pedidos entregados') vs delivered orders, or list stage=Entregado orders there so receipts can be generated from it",
+    "Optional: avoid FAB overlapping list action buttons on tablet/mobile (extra bottom/right padding)",
+    "Optional: consider duplicate-receipt guard per order/tipo"
+  ],
+  "critical_code_review_comments": [
+    "pdfShare.savePdf on iOS both clicks the anchor AND window.open(url) – on iPad this may produce two actions (download + new tab). Consider only window.open on iOS.",
+    "SignaturePad sizes canvas once on mount from offsetWidth; if the dialog/viewport is resized (tablet rotation) the drawing coords will be scaled wrongly. Consider a ResizeObserver.",
+    "ReceiptGenerator dialog uses hard-coded dark classes (bg-zinc-950, text-zinc-100); it renders OK in light theme thanks to theme overrides, verified visually.",
+    "routes_receipts/routes_proformas: counters are never reused; deleting records leaves folio gaps (expected)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter14_specs_proformas_receipts.py"],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "~95% (all requested flows pass; 1 medium draft-duplication bug)"},
+  "seed_data_creation": "Created during testing and then deleted by id from Mongo: receipts REC-0003..REC-0010 and proformas PROF-2026-003..008. Remaining: main agent's REC-0001/0002 and PROF-2026-001/002. Counters were NOT reset, so next folios are REC-0011 and PROF-2026-009 (gap expected).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Test orders: MJ-0077 active (c770597e...), MJ-0078 Entregado on /pedidos board Entregado column (f68adcb8...), MJ-0075 archived on /historial (7be2670b...). Login by setting localStorage 'jarvis_token' from POST /api/auth/login. pymupdf available for PDF text checks (no pypdf). pytest.ini uses xdist (-n), don't pass -p no:xdist.",
+  "rca of the issue": "Proforma duplicate: ProformaImportacion persists {cliente, items, vigencia} only; `saved` state (id/numero) is in-memory, so after reload ensureSaved() sees saved=null and POSTs again."
+}

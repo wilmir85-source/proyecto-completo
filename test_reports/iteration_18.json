@@ -1,0 +1,35 @@
+{
+  "summary": "Retest of the iteration_17 fix that locks converted proformas, on branch fix-final-v3 (/root/repo). Ran locally: FE :3005 (build is newer than the source), BE :8002, DB mj_main_test. All requested checks passed. (1) Created TEST_Lock with price 1000.50 and pressed btn-convert-proforma, accepting the confirm. Result: PROF-0023 became MJ-0017 with a 500.25 anticipo. proforma-locked-banner shows 'Esta proforma ya se convirtió en el pedido MJ-0017'. All 15 controls inside the fieldset are :disabled: nombre, telefono, direccion, vigencia, agregar/eliminar máquina, nombre/precio máquina, descripción, stock/importación, the discount type and value, and abono. page.fill on nombre times out and the values stay as TEST_Lock / 1000.50. proforma-converted is visible and btn-convert-proforma is gone. Descargar PDF downloads PROF-0023_TEST_Lock.pdf with 'TOTAL: Q 1,000.50', which matches the stored total_general 1000.5 and order precio 1000.5, and it did not create a new proforma (count stayed 23). The bottom button reads 'Nueva proforma'; clicking it clears the form, removes the banner, makes inputs editable and brings back 'Guardar Proforma'. (2) Opening PROF-0023 from the Proformas guardadas list and from /proformas?id=<id> both show the banner with inputs disabled, and it stays locked after a page reload. btn-new-proforma in the banner clears the form and typing works again. (3) The non-converted PROF-0001, opened via ?id and via the list, shows no banner, inputs are enabled, typing works, and btn-convert-proforma is shown. Its edit was not saved. (4) Backend: parallel convertir with 6 and 10 concurrent calls gave exactly one 200 and the rest 409. Each created exactly 1 order and 1 anticipo abono, left no 'convirtiendo' flag, and a later call returns 409 naming the folio.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "proformas (no PUT/PATCH)", "issue": "The lock is UI-only. That is fine today because there is no update endpoint, but if an update endpoint is added it must reject proformas that have pedido_id set."},
+      {"endpoint": "POST /api/proformas/{id}/convertir", "issue": "Still open from iter17: a crash mid-conversion leaves 'convirtiendo' set for good, and if op_add_abono fails after the order is created, a retry can make a duplicate order. Low probability."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ProformaImportacion nuevaProforma()", "issue": "It resets cliente, items, descuentoValor, abono and vigencia but not descuentoTipo. A new proforma started after a 'Monto fijo' one keeps the Monto fijo type. saveProforma's reset also skips descuentoTipo and vigencia.", "selector": "btn-new-proforma", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Proformas", "issues": ["The 'Previsualizar PDF' and 'Guardar Proforma/Nueva proforma' buttons have no data-testid.", "Possible confusion, already there before this fix: on a converted proforma the PDF shows 'Abono pagado Q 0.00 / Saldo restante Q 1,000.50' while the order has a 500.25 anticipo and the stored saldo_pagar is 500.25. The PDF saldo (total minus abono) and the stored saldo_pagar (total minus 50%) use different formulas."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter18_proforma_lock_race.py", "/app/test_reports/pytest/iter18.xml"],
+  "action_items": [
+    "Optional: reset descuentoTipo (and vigencia in saveProforma) when clearing the form",
+    "Optional: add data-testid to the Previsualizar PDF and Guardar/Nueva proforma buttons",
+    "Optional: make the saldo on the PDF match the stored saldo_pagar for converted proformas"
+  ],
+  "critical_code_review_comments": [
+    "locked = !!saved?.pedido_folio with a wrapping <fieldset disabled> is a clean and complete lock. SavedProformas and the PDF/WhatsApp buttons sit outside the fieldset, so they still work.",
+    "ProformaImportacion.jsx is 581 lines, near the 700-line limit; consider extracting buildDoc into lib/."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter18_proforma_lock_race.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created in mj_main_test: PROF-0023 (TEST_Lock) -> MJ-0017, PROF-0024 (TEST_Race18_6) -> MJ-0018, PROF-0025 (TEST_Race18_10) -> MJ-0019. These were not deleted because there is no delete endpoint for proformas.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "FE build on :3005 and BE on :8002 run from /root/repo, DB mj_main_test. Converted proforma for tests: 581662db-7ded-4c02-8b4d-fef7d27d2c15 (PROF-0023). Non-converted: fef92bcb-500e-4b3a-9b80-2e81d007c9cb (PROF-0001). The race test takes the base URL from ITER_BACKEND_URL (default localhost:8002); run it with -p no:xdist -o addopts=\"\"."
+}

@@ -12,7 +12,7 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
-from core import logger, get_object, current_user, enrich_order, parse_dt, shrink_image, can_work_on
+from core import logger, get_object, current_user, enrich_order, parse_dt, shrink_image, can_work_on, ROUTE_TAG_RX
 from routes_orders import get_order_or_404
 from routes_settings import get_settings
 
@@ -96,40 +96,36 @@ def photo_grid(buffers, width):
     return t
 
 
-def parse_route_from_notas(notas=""):
-    if not notas:
-        return None
-    matches = list(re.finditer(r"\[RUTA:\s*([^\]]+)\]", notas))
-    if not matches:
-        return None
-    last = matches[-1]
-    stages = [s.strip() for s in last.group(1).split(">") if s.strip()]
-    return stages if len(stages) >= 2 else None
+SPEC_TITLE = ParagraphStyle("spec_t", fontName="Helvetica-Bold", fontSize=15, textColor=colors.HexColor("#922B21"), leading=19)
+SPEC_DESC = ParagraphStyle("spec_d", fontName="Helvetica-Bold", fontSize=14, textColor=colors.black, leading=20)
+SPEC_BODY = ParagraphStyle("spec_b", fontName="Helvetica", fontSize=13, textColor=colors.black, leading=19)
 
 
-def build_route_table(route, width):
-    if not route:
-        return None
-    cell_w = width / len(route)
-    cells = []
-    for i, stage in enumerate(route):
-        cells.append(Paragraph(f"<b>{esc(stage)}</b>", ParagraphStyle(f"route_{i}", fontName="Helvetica", fontSize=8, textColor=colors.white, alignment=1)))
-    t = Table([cells], colWidths=[cell_w] * len(route))
-    for i, stage in enumerate(route):
-        if i == 0:
-            bg = colors.HexColor("#065F46")
-        elif i == len(route) - 1:
-            bg = colors.HexColor("#92400E")
-        else:
-            bg = colors.HexColor("#6B7280")
-        t.setStyle(TableStyle([("BACKGROUND", (i, 0), (i, 0), bg)]))
-    t.setStyle(TableStyle([
-        ("BOX", (0, 0), (-1, -1), 0.5, LINE),
-        ("INNERGRID", (0, 0), (-1, -1), 0.3, LINE),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-    ]))
+def clean_notes(n):
+    return ROUTE_TAG_RX.sub("", n or "").strip()
+
+
+def client_specs_box(o, width):
+    rows = [Paragraph("ESPECIFICACIONES DEL CLIENTE", SPEC_TITLE)]
+    if o.get("descripcion"):
+        rows.append(Paragraph(esc(o["descripcion"]), SPEC_DESC))
+    peso = f"{o['peso_metal']} g" if o.get("peso_metal") else None
+    for k, v in [("Metal", o.get("metal")), ("Piedra", o.get("piedra")), ("Cantidad de piedras", o.get("cantidad_piedras")),
+                 ("Medida / talla", o.get("medida_talla")), ("Peso", peso), ("Grabado", o.get("grabado"))]:
+        if v not in (None, ""):
+            rows.append(Paragraph(f"<b>{k}:</b> {esc(v)}", SPEC_BODY))
+    notas = clean_notes(o.get("notas"))
+    if notas:
+        rows.append(Paragraph(f"<b>Notas:</b> {esc(notas).replace(chr(10), '<br/>')}", SPEC_BODY))
+    ruta = enrich_order(dict(o)).get("ruta")
+    if ruta:
+        rows.append(Paragraph(f"<b>RUTA:</b> {esc(' > '.join(ruta))}", SPEC_BODY))
+    t = Table([[r] for r in rows], colWidths=[width])
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FFF3B0")),
+                           ("LINEBEFORE", (0, 0), (0, -1), 5, colors.HexColor("#C0392B")),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 14), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                           ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                           ("TOPPADDING", (0, 0), (-1, 0), 12), ("BOTTOMPADDING", (0, -1), (-1, -1), 12)]))
     return t
 
 
@@ -153,114 +149,28 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
     sub_tipo_label = SUBTIPOS_LABELS.get(o.get("sub_tipo_3d"), "")
     route = parse_route_from_notas(o.get("notas", ""))
     
-    story = [head,
+    story = [head, Spacer(1, 0.35 * cm), client_specs_box(o, width),
              Paragraph("Datos del cliente", H2),
-             kv_table([("Nombre", o.get("cliente")), ("Teléfono", o.get("telefono_cliente"))], [4 * cm, width - 4 * cm])]
+             kv_table([("Nombre", o.get("cliente")), ("Teléfono", o.get("telefono_cliente"))], [4 * cm, width - 4 * cm]),
+             Paragraph("Detalles del trabajo", H2),
+             kv_table([("Tipo de trabajo", o.get("tipo")), ("Descripción de la pieza", o.get("descripcion")), ("Metal", o.get("metal")),
+                       ("Peso del metal", peso), ("Tipo de piedra", o.get("piedra")),
+                       ("Joyero asignado", o.get("asignado_nombre")), ("Progreso", f"{o.get('progreso', 0)}%"),
+                       ("Notas", clean_notes(o.get("notas")))], [4 * cm, width - 4 * cm])]
 
-    # ✅ NUEVO: Sección de especificaciones técnicas (si aplica)
-    specs = []
-    if o.get("tipo"):
-        specs.append(("Tipo de trabajo", o.get("tipo")))
-    if sub_tipo_label:
-        specs.append(("Subtipo de entrega", sub_tipo_label))
-    if o.get("metal"):
-        specs.append(("Metal", o.get("metal")))
-    if peso:
-        specs.append(("Peso del metal", peso))
-    if o.get("piedra"):
-        specs.append(("Tipo de piedra", o.get("piedra")))
-    
+    info = enrich_order(dict(o))
+    if info.get("ruta"):
+        resina = {"castable": "RESINA CASTABLE (para fundición)", "standard": "RESINA STANDARD (para molde/cera)"}.get(info.get("resina"))
+        story += [Paragraph("Ruta de producción", H2),
+                  kv_table([("Tipo de trabajo", info.get("tipo_trabajo_label")), ("Ruta", " → ".join(info["ruta"])),
+                            ("Paso actual", info.get("paso_actual")), ("Resina en Diseño 3D", resina)], [4 * cm, width - 4 * cm])]
+    specs = [("Correo del cliente", o.get("correo_cliente")), ("Cantidad de piedras", o.get("cantidad_piedras")),
+             ("Medida / talla", o.get("medida_talla")), ("Grabado", o.get("grabado"))]
+    if is_staff:
+        specs.append(("Método de pago del anticipo", o.get("metodo_pago_anticipo")))
+    specs = [(k, v) for k, v in specs if v not in (None, "")]
     if specs:
-        story.append(Paragraph("Especificaciones técnicas", H2))
-        story.append(kv_table(specs, [4 * cm, width - 4 * cm]))
-
-    # ✅ NUEVO: Sección de observaciones del cliente (MUY DESTACADA)
-    descripcion = o.get("descripcion", "")
-    notas = o.get("notas", "")
-    if descripcion or notas:
-        story.append(Paragraph("📋 Observaciones y descripción del pedido", H2))
-        obs_content = []
-        if descripcion:
-            obs_content.append(Paragraph(f"<b>Descripción del cliente:</b><br/>{esc(descripcion)}", OBS_BODY))
-            obs_content.append(Spacer(1, 0.3 * cm))
-        if notas:
-            # Filtrar notas técnicas (rutas, pausas, etc.) y mostrar solo las relevantes
-            notas_limpias = re.sub(r'\[RUTA:[^\]]*\]', '', notas)
-            notas_limpias = re.sub(r'\[PAUSADO[^\]]*\]:[^\n]*', '', notas_limpias)
-            notas_limpias = re.sub(r'\[REANUDADO[^\]]*\]', '', notas_limpias)
-            notas_limpias = re.sub(r'\[REPETIR\]:[^\n]*', '', notas_limpias)
-            notas_limpias = re.sub(r'\[ANTICIPO_OBLIGATORIO\]:[^\n]*', '', notas_limpias)
-            notas_limpias = notas_limpias.strip()
-            if notas_limpias:
-                obs_content.append(Paragraph(f"<b>Notas adicionales:</b><br/>{esc(notas_limpias)}", OBS_BODY))
-        
-        if obs_content:
-            obs_table = Table([obs_content], colWidths=[width - 0.4 * cm])
-            obs_table.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F9FAFB")),
-                ("BOX", (0, 0), (-1, -1), 1, GOLD),
-                ("TOPPADDING", (0, 0), (-1, -1), 10),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
-                ("LEFTPADDING", (0, 0), (-1, -1), 12),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 12),
-            ]))
-            story.append(obs_table)
-            story.append(Spacer(1, 0.3 * cm))
-
-    # ✅ NUEVO: Sección de ruta del pedido
-    if route:
-        story.append(Paragraph("Ruta del pedido", H2))
-        story.append(build_route_table(route, width))
-        story.append(Spacer(1, 0.3 * cm))
-
-    # ✅ Sección de condición de anticipo (opcional según checkbox)
-    requiere_anticipo = o.get("requiere_anticipo", True)
-    total = float(o.get("precio") or 0)
-    anticipo_50 = total * 0.5
-    
-    if requiere_anticipo and total > 0:
-        alert_content = [
-            [Paragraph("<b>⚠ CONDICIÓN DE PAGO OBLIGATORIA</b>", ALERT_TITLE)],
-            [Paragraph(
-                f"Se requiere el <b>50% de anticipo (Q{anticipo_50:,.2f})</b> para iniciar el trabajo. "
-                f"<b>Sin el anticipo no se comienza la fabricación de la pieza.</b> "
-                f"El saldo restante (Q{anticipo_50:,.2f}) se liquida contra entrega.",
-                ALERT_BODY
-            )]
-        ]
-        alert_table = Table(alert_content, colWidths=[width - 0.4 * cm])
-        alert_table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), AMBER),
-            ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#92400E")),
-            ("TOPPADDING", (0, 0), (-1, -1), 8),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-            ("LEFTPADDING", (0, 0), (-1, -1), 10),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-        ]))
-        story.append(Paragraph("Condiciones de pago", H2))
-        story.append(alert_table)
-        story.append(Spacer(1, 0.3 * cm))
-    elif not requiere_anticipo and total > 0:
-        trust_content = [
-            [Paragraph("<b>✓ CLIENTE DE CONFIANZA</b>", ParagraphStyle("trust_title", fontName="Helvetica-Bold", fontSize=10, textColor=colors.white, leading=13))],
-            [Paragraph(
-                f"Cliente con crédito aprobado. Precio total: <b>Q{total:,.2f}</b>. "
-                f"Condiciones de pago según acuerdo comercial.",
-                ParagraphStyle("trust_body", fontName="Helvetica", fontSize=9, textColor=colors.white, leading=12)
-            )]
-        ]
-        trust_table = Table(trust_content, colWidths=[width - 0.4 * cm])
-        trust_table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), EMERALD),
-            ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#065F46")),
-            ("TOPPADDING", (0, 0), (-1, -1), 8),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-            ("LEFTPADDING", (0, 0), (-1, -1), 10),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-        ]))
-        story.append(Paragraph("Condiciones de pago", H2))
-        story.append(trust_table)
-        story.append(Spacer(1, 0.3 * cm))
+        story += [Paragraph("Especificaciones técnicas", H2), kv_table(specs, [4 * cm, width - 4 * cm])]
 
     # --- SECCIÓN FINANCIERA (Solo para Admin y Ventas) ---
     if is_staff:

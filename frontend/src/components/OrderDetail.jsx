@@ -5,10 +5,17 @@ import { money, fmtDate, SUBTIPOS_DISENO } from "@/lib/stages";
 import { useAuth } from "@/context/AuthContext";
 import { OrderPhotos } from "@/components/OrderPhotos";
 import { OrderWork } from "@/components/OrderWork";
+import { WorkActions } from "@/components/WorkActions";
+import { RouteChain } from "@/components/RouteChain";
+import { ResinTag } from "@/components/ResinTag";
+import { StageTimes } from "@/components/StageTimes";
 import { OrderPayments } from "@/components/OrderPayments";
 import { OrderHistory } from "@/components/OrderHistory";
 import { PdfButton } from "@/components/PdfButton";
 import { ShareButton } from "@/components/ShareButton";
+import { OrderMoldCard } from "@/components/OrderMoldCard";
+import { ClientSpecs } from "@/components/ClientSpecs";
+import { ReceiptGenerator } from "@/components/ReceiptGenerator";
 import { DueBadge, StageBadge } from "@/components/Badges";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -16,11 +23,42 @@ import { Trash2, CheckCircle2, RotateCcw, ShieldAlert, ShieldCheck, Loader2, Pac
 
 const Section = ({ children }) => <div className="border-t border-[#c5a572]/20 pt-4 mt-2">{children}</div>;
 
-const getSubtipoLabel = (subTipo) => {
-  if (!subTipo) return null;
-  const encontrado = SUBTIPOS_DISENO?.find((s) => s.value === subTipo);
-  return encontrado ? encontrado.label : subTipo;
+const SPEC_FIELDS = [["correo_cliente", "Correo del cliente"]];
+
+const Specs = ({ order, staff }) => {
+  const rows = SPEC_FIELDS.filter(([k]) => order[k] !== undefined && order[k] !== null && order[k] !== "");
+  if (staff && order.metodo_pago_anticipo) rows.push(["metodo_pago_anticipo", "Pago del anticipo"]);
+  if (!rows.length) return null;
+  return (
+    <div data-testid="detail-specs">
+      <div className="text-xs uppercase tracking-widest text-zinc-400 mb-2">Otros datos</div>
+      <dl className="grid grid-cols-2 gap-2">
+        {rows.map(([k, l]) => (
+          <div key={k} className="bg-white/5 border border-white/5 rounded-lg p-2.5 min-w-0">
+            <dt className="text-xs text-zinc-400">{l}</dt><dd className="text-sm text-zinc-100 break-words">{String(order[k])}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 };
+
+const RouteBlock = ({ order }) => order.ruta ? (
+  <div className="space-y-3 bg-black/20 border border-white/5 rounded-xl p-3" data-testid="detail-route">
+    <div className="text-xs uppercase tracking-widest text-zinc-400">{order.tipo_trabajo_label}</div>
+    <RouteChain steps={order.ruta} current={order.paso} testid="detail-route-chain" />
+    {order.resina && order.ruta.includes("Diseño 3D") && (
+      <div className={order.stage === "Diseño 3D" ? "" : "opacity-70"}>
+        <div className="text-xs text-zinc-400 mb-1">Resina para Diseño 3D:</div>
+        <ResinTag resina={order.resina} />
+      </div>
+    )}
+  </div>
+) : (
+  <div className="text-xs text-zinc-400 bg-white/5 border border-white/5 rounded-lg p-3" data-testid="detail-legacy-route">
+    Pedido creado antes del sistema de rutas. Progreso manual. Tipo de trabajo: <b>Sin tipo definido</b>.
+  </div>
+);
 
 export const OrderDetail = ({ order: current, users = [], onClose, onChange }) => {
   const { user } = useAuth();
@@ -105,27 +143,74 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
             <div className="inline-block text-xs font-mono font-bold text-[#c5a572] bg-[#c5a572]/10 px-2 py-0.5 rounded border border-[#c5a572]/30 mb-3 mt-1 tracking-widest">
               FOLIO: {order.folio || "S/N"}
             </div>
+            
+            <div className="space-y-4 min-w-0">
+              <div className="flex flex-wrap gap-2 items-center">
+                <StageBadge stage={order.stage} />
+                <DueBadge status={order.estado_entrega} testid="detail-due-status" />
+                <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
+              </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
-
-              <div className="space-y-4 lg:col-start-2 lg:row-start-1">
-                <div className="flex flex-wrap gap-2 items-center">
-                  <StageBadge stage={order.stage} />
-                  <DueBadge status={order.estado_entrega} testid="detail-due-status" />
-                  <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
-                </div>
-
-                {order.sub_tipo_3d && (
-                  <div className="text-xs bg-blue-950/30 border border-blue-800/40 rounded-lg px-3 py-2 text-blue-300">
-                    <span className="font-bold">Tipo de entrega:</span> {getSubtipoLabel(order.sub_tipo_3d)}
-                  </div>
+              <ClientSpecs order={order} />
+              <RouteBlock order={order} />
+              <Specs order={order} staff={staff} />
+              {order.molde_id && <OrderMoldCard moldId={order.molde_id} />}
+              
+              <div className="text-xs text-zinc-400 flex flex-wrap gap-x-6 gap-y-2 bg-black/20 p-3 rounded-lg">
+                {order.telefono_cliente && <span>Teléfono: <span className="text-zinc-200">{order.telefono_cliente}</span></span>}
+                <MoneyGate><span>Precio: <span className="text-gold-gradient font-bold text-sm">{money(order.precio)}</span></span></MoneyGate>
+                {order.creado_por && <span>Creado por: <span className="text-zinc-200">{order.creado_por}</span></span>}
+              </div>
+              
+              
+              <div className="flex flex-col gap-2 min-w-0 [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-[48px] [&_button]:py-3 [&_button]:text-center [&_a]:whitespace-normal [&_a]:h-auto [&_a]:min-h-[48px]" data-testid="detail-actions">
+                {canEdit && <PdfButton order={order} />}
+                {staff && <ShareButton order={order} />}
+                {staff && (order.stage === "Entregado" || order.is_archived) && <ReceiptGenerator order={order} />}
+              </div>
+              
+              <div className="flex flex-col gap-3 mt-4 pt-4 border-t border-[#c5a572]/20">
+                
+                {/* BOTÓN DE ENTREGADO */}
+                {staff && order.stage === "Terminado" && (
+                  <button data-testid="btn-mark-delivered"
+                    onClick={async () => {
+                      if (window.confirm("¿Confirmas que el cliente ya recibió el pedido y se cerró la cuenta?")) {
+                        try {
+                          await api.patch(`/orders/${order.id}`, { stage: "Entregado" });
+                          toast.success("¡Pedido entregado con éxito!");
+                          onChange(); 
+                          onClose();   
+                        } catch (e) {
+                          toast.error("Error al marcar como entregado");
+                        }
+                      }
+                    }}
+                    className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-900/40 transform hover:scale-[1.01]"
+                  >
+                    <CheckCircle2 className="w-5 h-5" /> ✅ Marcar como Entregado
+                  </button>
                 )}
 
-                {order.requiere_anticipo && (
-                  <div className="text-xs bg-amber-950/30 border border-amber-800/40 rounded-lg px-3 py-2 flex items-center gap-2 text-amber-300">
-                    <ShieldAlert className="w-4 h-4" />
-                    <span className="font-bold">Requiere 50% de anticipo para iniciar el trabajo</span>
-                  </div>
+                {/* BOTÓN DE ELIMINAR */}
+                {staff && (
+                  <button 
+                    onClick={async () => {
+                      if (window.confirm("¿Estás seguro de eliminar/cancelar este pedido? Se moverá al Historial.")) {
+                        try {
+                          await api.delete(`/orders/${order.id}`);
+                          toast.success("Pedido archivado");
+                          onChange();
+                          onClose();
+                        } catch (e) {
+                          toast.error("Error al archivar");
+                        }
+                      }
+                    }}
+                    className="w-full bg-zinc-900/50 border border-red-900/50 hover:bg-red-950/40 text-red-400 font-medium py-3 rounded-xl flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Trash2 className="w-5 h-5" /> 🗑️ Eliminar / Cancelar
+                  </button>
                 )}
                 {!order.requiere_anticipo && order.precio > 0 && (
                   <div className="text-xs bg-emerald-950/30 border border-emerald-800/40 rounded-lg px-3 py-2 flex items-center gap-2 text-emerald-300">
@@ -234,6 +319,15 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                 </div>
               </div>
 
+              {/* El componente OrderWork contiene los inputs (Departamento, Progreso, etc.) */}
+              {canEdit && order.stage !== "Entregado" && <Section><WorkActions key={`${order.id}-${order.stage}-${order.paso}-${!!order.pausa}`} order={order} onChange={onChange} /></Section>}
+              <Section>{canEdit
+                ? <OrderWork key={`${order.id}-${order.progreso}`} order={order} staff={staff} users={users} onChange={onChange} />
+                : <div className="text-xs text-zinc-400 bg-zinc-900/60 border border-white/5 rounded-lg p-3" data-testid="detail-readonly-hint">Solo lectura: este trabajo está en {order.stage}{order.asignado_nombre ? ` con ${order.asignado_nombre}` : ""}. Puedes actualizarlo cuando llegue a tu departamento o te lo asignen.</div>}</Section>
+              <MoneyGate><Section><OrderPayments order={order} onChange={onChange} /></Section></MoneyGate>
+              <Section><StageTimes order={order} /></Section>
+              <Section><OrderHistory order={order} onChange={onChange} readOnly={!canEdit} /></Section>
+              <Section><OrderPhotos order={order} onChange={onChange} readOnly={!canEdit} /></Section>
             </div>
           </>
         )}

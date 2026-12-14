@@ -1,0 +1,37 @@
+{
+  "summary": "Tested the local branch build (uncommitted changes on top of 17667c8 in /root/repo): frontend http://localhost:3005, which is a static build built after the source edits; backend http://localhost:8002 with DB mj_main_test. Backend: 4/4 new pytest pass, and the 9/9 regression tests from iteration 14 still pass. (1) Decimal prices: typing keystroke by keystroke shows '1','12','12.','12.5','12.50', so the decimal point is kept. '12.555' becomes '12.55', '1234,5' becomes '1234.5', and '10000' stays '10000'. Discount percent '10.5', discount amount '250.5' and Abono '500.75' all accept decimals. Totals use the 'Q 11,247.00' format: Descuento -Q 1,180.94, TOTAL Q 10,066.07, Anticipo Q 5,033.03, Abono Q 500.75, Saldo Q 9,565.32. No old 'Q1234' format remains. The downloaded PDF PROF-0009 shows the same format on every line. GET /api/proformas stores precio_q as numbers [12.5, 1234.5, 10000], descuento.valor 10.5, abono 500.75 and total_general 10066.07. The saved list shows 'Q 10,066.07'. Reopening the proforma from the list restores prices, discount and abono, and the reopened prices can be edited with decimals. The proforma WhatsApp fallback downloaded the PDF and opened wa.me with phone=50255512345. (2) The work-order PDF for MJ-0003 shows 'Folio MJ-0003' with no 'Pedido #'. Its filename is orden_MJ-0003_TEST_Entregado.pdf. MJ-0002 also passes, and the 404 and unauthorized checks pass. (3) Receipt WhatsApp: on MJ-0003 the expected confirm for a second receipt was accepted. REC-0004_MJ-0003.pdf downloaded and a toast showed. The dialog stayed open with receipt-done ('Recibo REC-0004 listo ... (55512345)'). btn-receipt-whatsapp downloaded the PDF and opened wa.me, which redirected to api.whatsapp.com/send?phone=50255512345 with a text containing REC-0004 and MJ-0003. Descargar otra vez works. btn-receipt-close closes the dialog, and reopening shows the form again. The issued list has a btn-reissue-wa-{id} button on each receipt, and /recibos has btn-wa-receipt-{id} buttons that work. Regression: the client-specs block is visible on MJ-0003. No page errors. No horizontal overflow at 390px.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/receipts", "issue": "telefono is copied from the order when the receipt is created. Older receipts REC-0001..0003 have telefono '' even though MJ-0003 now has 55512345. Sending REC-0002 by WhatsApp therefore opens wa.me with no recipient (phone missing in the URL). Consider falling back to the order's current telefono_cliente in GET /receipts/{id} or in shareReceipt."},
+      {"endpoint": "POST /api/proformas", "issue": "Carried over from earlier: descuento.monto comes from the client and is not recomputed. It is stored as 1180.93 while the UI and PDF show 1,180.94 (1180.935 is rounded differently)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ProformaImportacion totals", "issue": "descuentoMonto is not rounded to 2 decimals before the total is computed. On subtotal 11,247.00 with 10.5% off, the screen and PDF show Descuento -Q 1,180.94 and TOTAL Q 10,066.07, which adds up to 11,247.01, one cent off. Round the discount with Math.round(x*100)/100 before subtracting.", "selector": "proformas totals", "priority": "LOW"},
+      {"component": "ProformaImportacion discount type toggle", "issue": "Switching from Porcentaje to Monto fijo keeps the value (10.5 becomes Q10.50 monto) without clearing it. This is minor and was already the behavior before this change.", "selector": "button:has-text('Monto fijo')", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/recibos mobile 390", "issues": ["The extra WhatsApp button narrows the card, so the order folio is cut off ('TEST_Entregado · MJ-00…'). Consider putting the folio on its own line or stacking the buttons."]}
+    ]
+  },
+  "test_report_links": ["/tmp/t1tests/test_iter15_folio_decimals.py", "/tmp/t1tests/test_branch_receipts_proformas.py", "/app/test_reports/pytest/iter15.xml"],
+  "action_items": [
+    "Optional: for old receipts without a phone, fall back to the order's telefono_cliente when building the WhatsApp link",
+    "Optional: round descuentoMonto to 2 decimals in ProformaImportacion so subtotal - descuento = total visually, and so it matches the backend",
+    "Optional: stop the order folio from being cut off on /recibos cards on mobile"
+  ],
+  "critical_code_review_comments": [
+    "shareReceipt uses r.firma !== undefined to decide whether to refetch. This works because the list projection excludes firma, but it depends on that projection. Use an explicit flag or always fetch by id.",
+    "decimalInput joins every segment after the first dot ('1.2.3' becomes '1.23'), which is acceptable. Pasting '1,234.50' gives '1.23', because the comma is treated as the decimal point. Users who paste en-US grouped numbers will get wrong values; consider stripping commas when a dot is also present.",
+    "Item precio_q is now held as a string in state and the draft; ensureSaved parses it with parseFloat, so persistence is fine."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (4/4 new + 9/9 regression)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "No seed data. Test records created in mj_main_test: proformas PROF-0008 (TEST_Decimal API via pytest; id in the pytest run), PROF-0009 d8bf3f19-0944-4330-bc9f-2313ef3745ab and PROF-0010 (TEST_Decimales UI; PROF-0010 was created because the edited form was re-saved on WhatsApp share), and receipt REC-0004 (entrega, MJ-0003). There are no delete endpoints, so they remain.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Local setup: FE :3005 static build (calls :8002), BE :8002, DB mj_main_test. MJ-0003 id cf224929-3d9e-4592-9f5d-212173ef9752 (Entregado, phone 55512345). Generating another entrega receipt triggers window.confirm, so accept it with page.on('dialog'). Open the order from /pedidos by clicking the 'TEST_Entregado' text. wa.me redirects to api.whatsapp.com/send?phone=... in the popup. Tests are in /tmp/t1tests (pypdf required). Proforma inputs: placeholder 'Precio (Q)', 'Ej: 10' (percent), 'Ej: 500' (monto), 'Ej: 18000' (abono)."
+}

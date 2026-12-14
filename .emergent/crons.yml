@@ -1,0 +1,16 @@
+crons:
+  - name: pause-reminders
+    description: "Every hour: reminds admin and sales about orders paused for more than 24 hours"
+    cron: "0 * * * *"
+    endpoint: "{{BASE_URL}}/api/cron/pause-reminders"
+    method: POST
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    enabled: true
+  - name: weekly-report
+    description: "Mondays 8am Guatemala: sends admin the weekly workshop summary"
+    cron: "0 8 * * 1"
+    timezone: "America/Guatemala"
+    endpoint: "{{BASE_URL}}/api/cron/weekly-report"
+    method: POST
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    enabled: true

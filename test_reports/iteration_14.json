@@ -1,0 +1,40 @@
+{
+  "summary": "Tested branch fix-notas-y-rutas-v2 (/root/repo) on the local build only: frontend http://localhost:3005, backend http://localhost:8002 (DB mj_main_test). Backend: 9/9 pytest pass (receipt validations, proforma discount/vigencia/abono, work-order PDF specs box). Frontend: all requested flows pass at desktop 1920, tablet 820x1180 and mobile 390x844. (1) Client specs: MJ-0002 detail shows client-specs right after the stage/due badges: bg rgb(255,249,230), 5px left border rgb(192,57,43), 18px/700 title. It includes the description, Metal Oro 14k, Piedra Esmeralda verde, Medida 7 (parsed from the notes), a NOTAS block with 'Venta de cera' and the RUTA line. No raw '[RUTA:' text and no btn-generate-receipt on the active order. card-notes is 16px. Main's Eliminar/Cancelar button is present on the active order; Reabrir and Archivar are present on the Entregado order. Specs also render when the order is opened from /historial. (2) Receipts: on MJ-0003 entrega is enabled and cancelacion disabled. The signature was drawn and the PDF REC-0002_MJ-0003.pdf downloaded with the signature image embedded, plus a toast. Reopening the dialog shows receipt-issued-list. After archiving MJ-0002 through the UI and opening it from /historial, cancelacion is enabled and entrega disabled, and REC-0003 downloaded. /recibos (nav-receipts) lists all receipts; download and search work. (3) Proformas: discount 10% plus vigencia 20 days, then Descargar PDF saved PROF-0003 (PDF shows folio, 'Válida hasta 3/1/2027', discount and TOTAL 9000). Reload kept the form and the folio, and a second download created no new folio. The WhatsApp fallback downloaded the PDF and opened wa.me with phone 502XXXXXXXX. Previsualizar opened a new tab without saving. Guardar Proforma on an edited form saved a new folio and reset the form. The saved list opened a proforma with its discount, abono and vigencia. Abono 500 was persisted. No page errors and no horizontal overflow.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/proformas", "issue": "Backend trusts the client-sent descuento.monto and does not recompute it from tipo/valor. Percent valor >100 and monto > subtotal are accepted (total is clamped to 0). anticipo_50/saldo_pagar ignore abono_pagado."},
+      {"endpoint": "GET /api/orders/{id}/pdf", "issue": "The specs box prints 'Notas: Medida: 7\\nVenta de cera': 'Clave: valor' lines are not parsed into fields as they are in the UI. The header shows 'Pedido #9E5C8B2D' (id prefix) instead of folio MJ-0002; this comes from main's code."},
+      {"endpoint": "receipts/proformas", "issue": "No delete or void endpoint, so test records REC-0002/0003 and PROF-0002..0005 remain in mj_main_test."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ProformaImportacion Guardar Proforma", "issue": "When the form is already saved and unchanged (current exists), Guardar just resets the form with no toast, so the user gets no confirmation (no duplicate is created, which is correct).", "selector": "button:has-text('Guardar Proforma')", "priority": "LOW"},
+      {"component": "ProformaImportacion updateItem / openSaved", "issue": "updateItem mutates item objects in place (nuevos[index][field]=value). After a saved proforma is opened, these are the same objects held in the SavedProformas list, so edits leak into the in-memory list item: re-opening it shows the edited values, not the saved ones.", "selector": "saved-proforma-{id}", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/proformas tablet & mobile", "issues": ["Floating '+' FAB covers the right part of the 'Buscar folio o cliente' input in the Proformas guardadas section.", "Inconsistent money formatting: 'Q10.000,00' vs 'Q9000,00' / 'Q1000,00' (es locale does not group 4-digit numbers); also appears in the PDF. Consider 'es-GT' or useGrouping 'always'."]},
+      {"screen": "/proformas price inputs", "issue_note": "Price/discount/abono inputs parseFloat on every keystroke, so a decimal point cannot be typed (e.g. '12.5'). This is main's existing behaviour.", "issues": ["decimal entry impossible in Precio/Descuento/Abono"]}
+    ]
+  },
+  "test_report_links": ["/tmp/t1tests/test_branch_receipts_proformas.py"],
+  "action_items": [
+    "Optional: recompute descuento.monto server-side from tipo/valor and the subtotal, and cap valor (<=100%, <= subtotal)",
+    "Optional: parse 'Clave: valor' note lines into fields in the PDF client_specs_box, matching the UI",
+    "Optional: deep-copy items in updateItem/openSaved to avoid mutating saved-list objects",
+    "Optional: show a toast when Guardar Proforma is pressed on an already-saved proforma; move the FAB away from the saved-proformas search"
+  ],
+  "critical_code_review_comments": [
+    "routes_proformas.create_proforma: total relies on the client-supplied monto, which is not authoritative",
+    "ReceiptGenerator: cancelled = is_archived && !delivered, so a delivered order that is later archived can only get an entrega receipt. This seems intended; confirm.",
+    "ProformaImportacion.jsx is about 530 lines; the buildDoc PDF builder could be extracted to lib"
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "No seed data was created. Test actions changed data in mj_main_test: MJ-0002 TEST_Activo was archived via the UI (as the brief requested); receipts REC-0002 (entrega, MJ-0003) and REC-0003 (cancelacion, MJ-0002) were created; proformas PROF-0002 (TEST_Proforma API), PROF-0003/0004 (TEST_Prof 820) and PROF-0005 (TEST_Prof 390) were created. There are no delete endpoints, so these could not be removed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Branch build: FE :3005 (static build calling :8002), BE :8002, DB mj_main_test. Order ids: MJ-0002 9e5c8b2d-4001-4686-bf84-22d4026fa795 (now archived), MJ-0003 cf224929-3d9e-4592-9f5d-212173ef9752 (Entregado). The pytest file is in /tmp/t1tests because /app and /root/repo must not be edited; it needs pypdf (installed). Order detail action buttons have no data-testids, so text selectors are used. On /proformas use get_by_role('button', name='Agregar máquina') because the text also appears in the empty-state."
+}

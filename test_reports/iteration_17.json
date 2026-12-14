@@ -1,0 +1,37 @@
+{
+  "summary": "Retest of the iteration_16 fixes on branch fix-final-v3 (/root/repo), run locally (FE :3005 static, BE :8002, DB mj_main_test). All requested fixes work. (1) Race: parallel convertir with 5 and 8 concurrent calls on new proformas (PROF-0019, PROF-0020) gave exactly one 200 and the rest 409. Only one order was created, with one 50% abono. The proforma has pedido_id set and no leftover 'convirtiendo' flag, and a later call returns 409 naming the folio. (2) UI: converting TEST_UI17 Q 1,000.50 shows the toast 'Pedido MJ-0016 creado con anticipo de Q 500.25'. After editing the phone and then the price, proforma-converted still shows and btn-convert-proforma does not come back. Opening /proformas?id= also shows the converted state. (3) Order history shows 'Abono Q 500.25' in both the DB and the order modal. Dashboard Y-axis ticks read 'Q 0, Q 7k, Q 14k, Q 21k, Q 28k'. (4) Phone linking: a proforma for 'Otro Nombre' with phone 55512345 converted to MJ-0015 with cliente_id = TEST_Entregado (e2a4b047…), checked in the DB. (5) Regression passed: the Ventas table and order modal use the Q x,xxx.xx format with no 'Q1' left anywhere. The TEST_Entregado client-documents section lists Recibos (2) and Proformas (7) with their Pedido badges. Unknown id on convertir returns 404. Two new issues found (see below).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/sales/summary (routes_misc.py all_orders)", "issue": "Pre-existing, not part of this diff. all_orders() does find({}) with no is_archived filter, so the Cobros KPIs include archived orders. Seen: 'Clientes que deben 16' while the Deben table lists 5 rows; total vendido is Q 26,036.75 against much less in the visible rows. Archived or cancelled orders inflate the receivables."},
+      {"endpoint": "POST /api/proformas/{id}/convertir", "issue": "If the process crashes between the claim and the final update, 'convirtiendo: True' stays set and the proforma returns 409 '(en proceso)' forever, with no timeout or reset. Also, if op_create_order succeeds but op_add_abono raises, the except unsets the flag while the order already exists, so a retry creates a second order. Low probability."},
+      {"endpoint": "GET /api/orders/{id}", "issue": "There is no single-order GET (it returns 405 Method Not Allowed). This is information for test writers, not a bug."},
+      {"endpoint": "proformas", "issue": "There is no DELETE endpoint for proformas, so test proformas cannot be cleaned up."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Converted proforma -> edit fields -> Descargar PDF / WhatsApp", "issue": "This is a side effect of the new rule `current = saved.key===formKey || saved.pedido_folio ? saved : null`. After conversion the form can still be edited, and ensureSaved returns the old saved record. Repro: PROF-0022 (stored total Q 1,000.50, order MJ-0016) is opened, the price is edited to 2000, and Descargar PDF gives PROF-0022_TEST_UI17.pdf containing 'TOTAL: Q 2,000.00 / Anticipo Q 1,000.00'. The PDF carries the folio of a stored proforma and order but shows different figures. 'Guardar Proforma' says 'Ya estaba guardada' and silently drops the edits. Suggestion: make the form read-only once pedido_folio is set (or show a banner), or build the PDF from the saved record.", "affected_selectors": ["[data-testid='btn-download-proforma-pdf']", "[data-testid='btn-share-proforma-whatsapp']", "[data-testid='proforma-converted']"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/test_reports/pytest/test_iter17.py"],
+  "action_items": [
+    "ProformaImportacion: once a proforma is converted (pedido_folio set), lock the form or build the PDF/WhatsApp from the saved data, so edited figures are not issued under the converted folio",
+    "routes_misc.all_orders(): exclude is_archived orders from the sales/summary KPIs (pre-existing)",
+    "Optional: add a stale-lock timeout for 'convirtiendo', and do not release the lock if the order was already created"
+  ],
+  "critical_code_review_comments": [
+    "Atomic claim with find_one_and_update({pedido_id in [None,''], convirtiendo != True}) is correct. Null in $in also matches a missing field.",
+    "Phone matching uses regex `{last8}$` on clients.telefono, so stored phones with dashes or spaces at the end (e.g. '5551-2345') will not match. Consider normalising phones on save.",
+    "Name match takes priority over phone match. A same-name client gets the order even when the phone points to another client. This is acceptable but worth knowing."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% of requested checks (4/5 pytest; the 1 failure was a test artifact from the missing GET /orders/{id}, and the same check passed in the DB)", "frontend": "100% of requested flows; 1 new integration issue"},
+  "seed_data_creation": "Created proformas PROF-0019..PROF-0022 (TEST_Race17 x2, 'Otro Nombre' phone 55512345, TEST_UI17). They cannot be deleted because there is no endpoint. Orders MJ-0013..MJ-0016 were created and then archived via DELETE /api/orders/{id}.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Local env: FE http://localhost:3005, BE http://localhost:8002, DB mj_main_test, admin@joyeria.com/joyeria123. No GET /orders/{id}, so use GET /orders or mongosh. Race test is in /app/test_reports/pytest/test_iter17.py. TEST_Entregado (phone 55512345, id e2a4b047-ebae-4724-b64e-c01dcc975e9a) has receipts REC-0002/REC-0004.",
+  "rca of the issue": "Converted-edit PDF mismatch: `current` is pinned to saved when pedido_folio is set, but the form inputs stay editable and buildDoc(meta) takes only the folio from meta and the content from live form state. So edits after conversion get printed under the converted folio."
+}
