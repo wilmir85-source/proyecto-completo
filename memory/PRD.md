@@ -53,3 +53,9 @@ admin, ventas (staff: see money), trabajador (no money).
 - Repo wilmir85-source/proyecto-completo (main 2fbe84d) differs from /app workspace; fixes ported onto main in /root/repo (branch fix-final-v3, also local fix-notas-y-rutas-v2 not pushed).
 - PR #9 open, mergeable clean, Vercel preview success. 19 files; html2canvas added to package.json (lock line only).
 - Tested on local build (frontend :3005, backend :8002, DB mj_main_test) — iteration_14 all pass.
+
+## 2026-12-14 — Repo fix-final-v3: 2nd commit e0b71a2 (local, not pushed yet)
+- Proformas: decimal inputs (decimalInput), fmtQ "Q 10,000.00" on screen/PDF/saved list, discount rounded and capped.
+- Work order PDF: header "Folio MJ-XXXX" + filename orden_MJ-XXXX_cliente.pdf.
+- Receipts: after generating, dialog shows WhatsApp send; per-receipt WhatsApp in dialog list and /recibos; GET /receipts/{id} falls back to order phone.
+- Tested iteration_15 (local build :3005/:8002) all pass + fixes.
