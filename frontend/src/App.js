@@ -6,6 +6,7 @@ import { ThemeProvider, useTheme } from "@/context/ThemeContext";
 
 const ThemedToaster = () => <Toaster theme={useTheme().applied} position="top-center" richColors />;
 import Login from "@/pages/Login";
+import RecuperarPassword from "@/pages/RecuperarPassword";
 import Register from "@/pages/Register";
 import Layout from "@/components/Layout";
 import Dashboard from "@/pages/Dashboard";
@@ -80,6 +81,7 @@ export default function App() {
           <Route path="/seguimiento/:token" element={<Seguimiento />} />
           <Route path="/catalogo" element={<CatalogoPublico />} />
           <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
+          <Route path="/recuperar" element={<PublicOnly><RecuperarPassword /></PublicOnly>} />
           
           <Route element={<Protected><Layout /></Protected>}>
             <Route path="/" element={<Dashboard />} />

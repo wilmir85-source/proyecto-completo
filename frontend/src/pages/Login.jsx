@@ -68,6 +68,11 @@ export default function Login() {
                 data-testid="login-password"
               />
             </div>
+            <div className="text-right -mt-1">
+              <Link to="/recuperar" className="text-xs text-[#c5a572] hover:text-amber-400" data-testid="link-forgot-password">
+                ¿Olvidaste tu contraseña?
+              </Link>
+            </div>
 
             <Button
               type="submit"

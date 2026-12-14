@@ -1,10 +1,13 @@
 import os
+import secrets
+from html import escape
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Union, List # <-- Agregamos Union y List
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, EmailStr, Field
 from core import (db, STAGES, ROLES, now_iso, new_id, hash_password, verify_password, create_token,
                   current_user, require_roles, public_user)
+from emailer import send_email
 
 router = APIRouter(prefix="/api")
 MAX_ATTEMPTS = 5
@@ -73,6 +76,73 @@ async def login(payload: LoginIn):
     return auth_response(user)
 
 
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+class ResetIn(BaseModel):
+    email: EmailStr
+    code: str
+    password: str = Field(min_length=6)
+
+
+RESET_MINUTES = 15
+
+
+@router.post("/auth/forgot-password")
+async def forgot_password(payload: ForgotIn):
+    email = payload.email.lower()
+    generic = {"ok": True, "message": "Si el correo existe, te enviamos un código"}
+    user = await db.users.find_one({"email": email})
+    if not user or user.get("activo") is False:
+        return generic
+    now = datetime.now(timezone.utc)
+    prev = await db.password_resets.find_one({"email": email})
+    if prev and now < datetime.fromisoformat(prev["created_at"]) + timedelta(seconds=60):
+        raise HTTPException(429, "Espera un minuto antes de pedir otro código")
+    code = f"{secrets.randbelow(1000000):06d}"
+    await db.password_resets.update_one(
+        {"email": email},
+        {"$set": {"code_hash": hash_password(code), "created_at": now.isoformat(), "attempts": 0,
+                  "expires_at": (now + timedelta(minutes=RESET_MINUTES)).isoformat()}}, upsert=True)
+    html = ('<table role="presentation" width="100%" style="background:#0b0b0c"><tr><td align="center" style="padding:32px">'
+            '<table role="presentation" width="440" style="background:#151517;border:1px solid #2a2a2e;border-radius:14px">'
+            '<tr><td style="padding:32px;font-family:Arial,sans-serif;color:#e4e4e7">'
+            '<div style="font-size:22px;color:#c5a572;margin-bottom:16px">Mundo de Joyas</div>'
+            f'<p style="font-size:15px">Hola {escape(user.get("name") or "")}, usa este código para crear una contraseña nueva:</p>'
+            f'<div style="font-size:34px;letter-spacing:10px;font-weight:bold;color:#c5a572;margin:24px 0">{code}</div>'
+            f'<p style="font-size:13px;color:#a1a1aa">Vence en {RESET_MINUTES} minutos. Escríbelo en la pantalla de la app. '
+            'Si no lo pediste, ignora este correo.</p>'
+            '<p style="font-size:11px;color:#71717a;margin-top:24px">Enviado por Mundo de Joyas. Nunca te pediremos tu contraseña por correo.</p>'
+            '</td></tr></table></td></tr></table>')
+    try:
+        await send_email(to=[email], subject="Tu código para recuperar la contraseña - Mundo de Joyas", html=html)
+    except HTTPException:
+        await db.password_resets.delete_one({"email": email})
+        raise
+    return generic
+
+
+@router.post("/auth/reset-password")
+async def reset_password(payload: ResetIn):
+    email = payload.email.lower()
+    rec = await db.password_resets.find_one({"email": email})
+    bad = HTTPException(400, "Código inválido o vencido")
+    if not rec or datetime.now(timezone.utc) > datetime.fromisoformat(rec["expires_at"]):
+        raise bad
+    if rec.get("attempts", 0) >= 5:
+        await db.password_resets.delete_one({"email": email})
+        raise HTTPException(400, "Demasiados intentos. Pide un código nuevo")
+    if not verify_password(payload.code.strip(), rec["code_hash"]):
+        await db.password_resets.update_one({"email": email}, {"$inc": {"attempts": 1}})
+        raise bad
+    await db.users.update_one({"email": email}, {"$set": {"password": hash_password(payload.password),
+                                                          "password_reset_at": now_iso()}})
+    await db.password_resets.delete_one({"email": email})
+    await db.login_attempts.delete_one({"identifier": email})
+    return {"ok": True}
+
+
 @router.get("/auth/me")
 async def me(user=Depends(current_user)):
     return public_user(user)
@@ -122,7 +192,11 @@ async def seed_admin():
                                    "calendar_token": new_id(), "created_at": now_iso()})
         return
     update = {"role": "admin", "activo": True}
-    if not verify_password(password, existing["password"]):
+    seed_hash = existing.get("admin_seed_hash")
+    env_changed = not seed_hash or not verify_password(password, seed_hash)
+    if env_changed:
+        update["admin_seed_hash"] = hash_password(password)
+    if (env_changed or not existing.get("password_reset_at")) and not verify_password(password, existing["password"]):
         update["password"] = hash_password(password)
     await db.users.update_one({"email": email}, {"$set": update})
     async for u in db.users.find({"calendar_token": {"$exists": False}}):

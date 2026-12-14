@@ -65,3 +65,8 @@ admin, ventas (staff: see money), trabajador (no money).
 - POST /api/proformas/{id}/convertir: atomic claim (convirtiendo flag), creates order via op_create_order + op_add_abono(anticipo_50), links client by name or phone, proforma gets pedido_id/folio, estado Aceptada; UI locks converted proforma (banner + Nueva proforma).
 - GET /api/clients/{cid}/documentos + ClientDocuments in ClientProfile (receipts download/WhatsApp, proformas open via /proformas?id=).
 - Tested iterations 16–18 on local build. Known pre-existing: Cobros KPIs include archived orders (routes_misc all_orders).
+
+## 2026-12-14 Recuperar contraseña
+- Login: link "¿Olvidaste tu contraseña?" -> /recuperar. Código de 6 dígitos por correo (Emergent managed email, backend/emailer.py + email_guard.py), vence 15 min, 1 código/min, 5 intentos.
+- API: POST /api/auth/forgot-password {email} (respuesta genérica), POST /api/auth/reset-password {email,code,password}.
+- seed_admin ya no pisa la contraseña restablecida del admin salvo que cambie el secreto ADMIN_PASSWORD (admin_seed_hash).
