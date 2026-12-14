@@ -33,7 +33,7 @@ export const NotificationButton = () => {
         return;
       }
       setStatus(r);
-      if (r === "subscribed") toast.success("¡Notificaciones activadas en este celular!");
+      if (r === "subscribed") toast.success("¡Notificaciones activadas en este equipo! Puedes activarlas también en tu otro celular o computadora.");
     } catch (error) {
       clearTimeout(timeoutId);
       setStatus("error");
@@ -82,7 +82,7 @@ export const NotificationButton = () => {
 
       {status === "subscribed" && (
         <>
-          <p className="text-xs text-emerald-400 flex items-center gap-1"><CheckCircle2 className="w-3 h-3"/> Notificaciones activadas correctamente.</p>
+          <p className="text-xs text-emerald-400 flex items-center gap-1"><CheckCircle2 className="w-3 h-3"/> Activadas en este equipo. Actívalas también en tus otros celulares o computadoras; te llegarán en todos.</p>
           <button onClick={sendTest} data-testid="btn-test-push" className="bg-zinc-800 hover:bg-zinc-700 text-white text-xs py-2 rounded-lg transition-colors">
             Enviar notificación de prueba
           </button>

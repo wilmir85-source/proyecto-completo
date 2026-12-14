@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
 from pywebpush import webpush, WebPushException
 import json
@@ -44,46 +44,73 @@ class PushSubscription(BaseModel):
     expirationTime: int | float | str | None = None
     keys: dict
 
+MAX_DEVICES = 10
+
+
 @router.post("/notifications/subscribe")
-async def subscribe(subscription: PushSubscription, user=Depends(current_user)):
-    await db.users.update_one(
-        {"id": user["id"]},
-        {"$set": {"push_subscription": subscription.model_dump(), "push_vapid": (await vapid_keys())["public"], "updated_at": now_iso()}}
-    )
-    await db.users.update_many({"id": {"$ne": user["id"]}, "push_subscription.endpoint": subscription.endpoint},
-                               {"$unset": {"push_subscription": ""}})
-    return {"ok": True, "message": "Suscripción guardada."}
+async def subscribe(subscription: PushSubscription, request: Request, user=Depends(current_user)):
+    vapid = (await vapid_keys())["public"]
+    sub = subscription.model_dump()
+    device = {"endpoint": sub["endpoint"], "keys": sub["keys"], "vapid": vapid,
+              "equipo": (request.headers.get("user-agent") or "")[:160], "updated_at": now_iso()}
+    await db.users.update_many({"push_devices.endpoint": sub["endpoint"]}, {"$pull": {"push_devices": {"endpoint": sub["endpoint"]}}})
+    await db.users.update_many({"push_subscription.endpoint": sub["endpoint"]}, {"$unset": {"push_subscription": "", "push_vapid": ""}})
+    fresh = await db.users.find_one({"id": user["id"]}, {"_id": 0, "push_subscription": 1, "push_vapid": 1})
+    extra = []
+    legacy = (fresh or {}).get("push_subscription")
+    if legacy and fresh.get("push_vapid") == vapid:
+        extra.append({"endpoint": legacy["endpoint"], "keys": legacy["keys"], "vapid": vapid, "equipo": "", "updated_at": now_iso()})
+    await db.users.update_one({"id": user["id"]}, {
+        "$push": {"push_devices": {"$each": extra + [device], "$slice": -MAX_DEVICES}},
+        "$unset": {"push_subscription": "", "push_vapid": ""}, "$set": {"updated_at": now_iso()}})
+    u = await db.users.find_one({"id": user["id"]}, {"_id": 0, "push_devices": 1})
+    return {"ok": True, "message": "Suscripción guardada.", "equipos": len(u.get("push_devices") or [])}
+
+
+def user_devices(user: dict, vapid: str) -> list:
+    devs = [d for d in user.get("push_devices") or [] if d.get("vapid") == vapid]
+    legacy = user.get("push_subscription")
+    if legacy and user.get("push_vapid") == vapid and all(d["endpoint"] != legacy.get("endpoint") for d in devs):
+        devs.append({"endpoint": legacy["endpoint"], "keys": legacy.get("keys") or {}, "legacy": True})
+    return devs
+
+
+async def _send_one(user_id, device, payload, keys) -> bool:
+    try:
+        await asyncio.to_thread(webpush, subscription_info={"endpoint": device["endpoint"], "keys": device["keys"]},
+                                data=json.dumps(payload), vapid_private_key=keys["private"], vapid_claims=dict(VAPID_CLAIMS))
+        return True
+    except WebPushException as ex:
+        print(f"Error enviando push: {ex}")
+        if "410" in str(ex) or "404" in str(ex):
+            if device.get("legacy"):
+                await db.users.update_one({"id": user_id}, {"$unset": {"push_subscription": "", "push_vapid": ""}})
+            else:
+                await db.users.update_one({"id": user_id}, {"$pull": {"push_devices": {"endpoint": device["endpoint"]}}})
+        return False
+    except Exception as ex:
+        print(f"Error enviando push: {ex}")
+        return False
+
 
 async def send_push_notification(user_id: str, title: str, body: str, url: str = "/"):
     user = await db.users.find_one({"id": user_id})
-    if not user or not user.get("push_subscription"): return False
-    keys = await vapid_keys()
-    if user.get("push_vapid") != keys["public"]:
+    if not user:
         return False
-    
+    keys = await vapid_keys()
+    devices = user_devices(user, keys["public"])
+    if not devices:
+        return False
     payload = {
         "title": title, "body": body, "url": url,
         "icon": "/icon-192.png", "badge": "/icon-192.png",
         "apns": {"payload": {"aps": {"sound": "default"}}}
     }
-    try:
-        # CAMBIO: Usamos asyncio.to_thread para que el envío no congele la app
-        await asyncio.to_thread(
-            webpush,
-            subscription_info=user["push_subscription"], 
-            data=json.dumps(payload),
-            vapid_private_key=keys["private"],
-            vapid_claims=dict(VAPID_CLAIMS)
-        )
-        return True
-    except WebPushException as ex:
-        print(f"Error enviando push: {ex}")
-        if "410" in str(ex) or "404" in str(ex):
-            await db.users.update_one({"id": user_id}, {"$unset": {"push_subscription": ""}})
-        return False
+    results = await asyncio.gather(*[_send_one(user_id, d, payload, keys) for d in devices])
+    return any(results)
 
 async def notify_all_users(title: str, body: str, url: str = "/"):
-    users_with_push = await db.users.find({"push_subscription": {"$exists": True}}).to_list(100)
+    users_with_push = await db.users.find({"$or": [{"push_subscription": {"$exists": True}}, {"push_devices.0": {"$exists": True}}]}).to_list(100)
     enviados = 0
     for u in users_with_push:
         if await send_push_notification(u["id"], title, body, url):

@@ -4,6 +4,7 @@ import { useUsers } from "@/hooks/useUsers";
 import { OrderDetail } from "@/components/OrderDetail";
 import { ImportTimeline, ArrivalBadge, isImportOrder, importSteps } from "@/components/ImportTimeline";
 import { Plane } from "lucide-react";
+import { atWorkshop } from "@/components/ArrivalNotice";
 
 const sortKey = (o) => o.fecha_llegada_estimada || "9999";
 const curStep = (o) => importSteps(o).find((s) => s.current)?.step || "Entregado";
@@ -19,7 +20,10 @@ const ImportCard = ({ o, onOpen }) => (
         </div>
         <div className="text-sm text-zinc-400 truncate">{o.descripcion}{o.proveedor ? ` · ${o.proveedor}` : ""}</div>
       </div>
-      <ArrivalBadge order={o} />
+      <div className="flex flex-wrap gap-2 justify-end">
+        {atWorkshop(o) && !o.aviso_llegada_at && <span className="text-xs px-2.5 py-1 rounded-full border bg-emerald-500/15 text-emerald-400 border-emerald-500/40" data-testid={`import-pending-notice-${o.id}`}>Falta avisar al cliente</span>}
+        <ArrivalBadge order={o} />
+      </div>
     </div>
     <ImportTimeline order={o} compact />
     <div className="flex justify-between text-xs text-zinc-400">

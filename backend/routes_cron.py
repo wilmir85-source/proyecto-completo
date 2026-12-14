@@ -5,7 +5,7 @@ from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Request, HTTPException
 from core import db, logger, now_iso, parse_dt, enrich_order, STAFF_ROLES
 from order_events import deliver_to
-from routes_orders import overdue_orders, step_label, my_depts
+from routes_orders import overdue_orders, step_label, my_depts, check_late_imports
 
 router = APIRouter(prefix="/api")
 _TASKS = set()
@@ -102,6 +102,10 @@ def overdue_line(o, now):
 
 
 async def run_overdue_summary():
+    try:
+        await check_late_imports()
+    except Exception as e:
+        logger.error(f"Error revisando importaciones retrasadas: {e}")
     try:
         now = datetime.now(timezone.utc)
         orders = sorted(await overdue_orders(), key=lambda o: o.get("fecha_entrega") or "")

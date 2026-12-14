@@ -227,7 +227,8 @@ async def op_update_order(order_id: str, update: dict, user, label: str = None) 
         if nuevo == "Entregado":
             notify_order(order, "entregado", f"✅ {folio} entregado al cliente: {cliente}", user["id"])
         elif is_import(order):
-            notify_order(order, "importacion", f"📦 Importación {folio} avanzó a {label or nuevo}", user["id"], dept=IMPORT_DEPT,
+            aviso = " — avisa al cliente por WhatsApp" if (label or nuevo) in ("Lista en Taller", "Terminado") else ""
+            notify_order(order, "importacion", f"📦 Importación {folio} avanzó a {label or nuevo}{aviso}", user["id"], dept=IMPORT_DEPT,
                          assigned=update.get("asignado_a", order.get("asignado_a")))
         else:
             notify_order(order, "avance", f"📌 {folio} avanzó a {nuevo}: {cliente}", user["id"], dept=nuevo,
@@ -235,7 +236,8 @@ async def op_update_order(order_id: str, update: dict, user, label: str = None) 
     
     imp = update.get("import_status")
     if imp and imp != order.get("import_status"):
-        notify_order(order, "importacion", f"📦 Importación {order.get('folio') or 'S/N'} avanzó a {imp}", user["id"],
+        aviso = " — avisa al cliente por WhatsApp" if imp == "Lista en Taller" else ""
+        notify_order(order, "importacion", f"📦 Importación {order.get('folio') or 'S/N'} avanzó a {imp}{aviso}", user["id"],
                      dept=IMPORT_DEPT, assigned=order.get("asignado_a"))
     return enrich_order(await get_order_or_404(order_id))
 
@@ -283,7 +285,54 @@ async def check_overdue_orders() -> int:
             await db.overdue_alerts.delete_one({"order_id": o["id"], "fecha": hoy})
             raise
         sent += 1
+    return sent + await check_late_imports()
+
+
+ARRIVED = ("Lista en Taller", "Entregado", "Entregada al Cliente")
+
+
+def import_step(o: dict) -> str:
+    return step_label(o) if route_steps(o) else (o.get("import_status") or "Comprada (USA)")
+
+
+async def check_late_imports() -> int:
+    """Avisa a admin (1 vez al día) por cada importación que pasó su llegada estimada y no ha llegado al taller."""
+    now = datetime.now(timezone.utc)
+    hoy = now.date().isoformat()
+    admins = [u["id"] for u in await db.users.find({"role": "admin", "activo": {"$ne": False}}, {"_id": 0, "id": 1}).to_list(50)]
+    orders = await db.orders.find({"is_archived": {"$ne": True}, "fecha_llegada_estimada": {"$nin": [None, ""]},
+                                   "stage": {"$nin": ["Terminado", "Entregado"]},
+                                   "$or": [{"tipo_trabajo": "importacion"}, {"tipo": IMPORT_DEPT}]}, {"_id": 0, "historial": 0}).to_list(500)
+    sent = 0
+    for o in orders:
+        d = parse_dt(o["fecha_llegada_estimada"])
+        paso = import_step(o)
+        if not d or now < d + timedelta(hours=12) or paso in ARRIVED:
+            continue
+        r = await db.overdue_alerts.update_one({"order_id": f"import:{o['id']}", "fecha": hoy}, {"$setOnInsert": {"created_at": now_iso()}}, upsert=True)
+        if not r.upserted_id:
+            continue
+        dias = max((now - d).days, 1)
+        msg = (f"🛬 La importación {o.get('folio') or 'S/N'} ({o.get('descripcion')}) debía llegar el {d.strftime('%d/%m/%Y')} "
+               f"y sigue en {paso}: {dias} {'día' if dias == 1 else 'días'} de retraso."
+               + (f" Proveedor: {o['proveedor']}." if o.get("proveedor") else ""))
+        try:
+            await deliver_to(admins, "importacion", "Importación retrasada", msg, f"/pedidos?pedido={o['id']}", o["id"])
+        except Exception:
+            await db.overdue_alerts.delete_one({"order_id": f"import:{o['id']}", "fecha": hoy})
+            raise
+        sent += 1
     return sent
+
+
+@router.post("/orders/{order_id}/aviso-llegada")
+async def mark_arrival_notice(order_id: str, user=Depends(STAFF)):
+    order = await get_order_or_404(order_id)
+    if not is_import(order):
+        raise HTTPException(400, "Este pedido no es una importación")
+    await db.orders.update_one({"id": order_id}, {"$set": {"aviso_llegada_at": now_iso(), "updated_at": now_iso()},
+                                                  "$push": {"historial": log_entry(user, "📲 Aviso de llegada enviado al cliente por WhatsApp")}})
+    return enrich_order(await get_order_or_404(order_id))
 
 
 async def _safe_overdue_check():
