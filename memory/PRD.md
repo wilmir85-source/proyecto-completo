@@ -70,3 +70,11 @@ admin, ventas (staff: see money), trabajador (no money).
 - Login: link "¿Olvidaste tu contraseña?" -> /recuperar. Código de 6 dígitos por correo (Emergent managed email, backend/emailer.py + email_guard.py), vence 15 min, 1 código/min, 5 intentos.
 - API: POST /api/auth/forgot-password {email} (respuesta genérica), POST /api/auth/reset-password {email,code,password}.
 - seed_admin ya no pisa la contraseña restablecida del admin salvo que cambie el secreto ADMIN_PASSWORD (admin_seed_hash).
+
+## 2026-12-14 Notificaciones, importaciones, atrasos (rama fix-notas-v2, commit a7128a6)
+- Campanita: inbox del servidor + caché localStorage por usuario (mj_inbox_cache_<uid>), toasts Sonner de avisos nuevos (poll 15s + mensaje del SW al llegar push), botón por aviso "Marcar como leída", folio y fecha/hora.
+- Creación de pedido avisa al creador, staff, depto de la 1ª etapa de la ruta y asignado. Importaciones: "📦 Nueva importación…" y "📦 Importación MJ-XXXX avanzó a…" a admin/ventas + depto "Importación de máquinas".
+- NewOrderDialog importación: proveedor, costo_estimado, fecha_llegada_estimada (info en OrderWork; costo oculto a trabajadores).
+- check_overdue_orders(): al login (segundo plano) y POST /api/orders/overdue/check; 1 aviso/pedido/día (db.overdue_alerts) a asignado + depto de la etapa + admin/ventas. MisTrabajos: contador "Pedidos atrasados a mi cargo".
+- core.STAGES incluye etapas de importación (el auto-push había borrado el commit 049c109; restaurado en a7128a6).
+- Pendiente: push real del sistema requiere VAPID_PRIVATE_KEY/VAPID_PUBLIC_KEY en el servidor (no están en los secretos de esta app).

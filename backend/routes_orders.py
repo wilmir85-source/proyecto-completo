@@ -277,7 +277,11 @@ async def check_overdue_orders() -> int:
         dias = max((now - parse_dt(o["fecha_entrega"])).days, 1)
         msg = (f"⚠️ Tu pedido {o.get('folio') or 'S/N'} está atrasado {dias} {'día' if dias == 1 else 'días'} en {step_label(o)}. "
                f"Responsable: {o.get('asignado_nombre') or 'Sin asignar'}.")
-        await deliver_to(ids, "atrasado", "Pedido atrasado", msg, f"/pedidos?pedido={o['id']}", o["id"])
+        try:
+            await deliver_to(ids, "atrasado", "Pedido atrasado", msg, f"/pedidos?pedido={o['id']}", o["id"])
+        except Exception:
+            await db.overdue_alerts.delete_one({"order_id": o["id"], "fecha": hoy})
+            raise
         sent += 1
     return sent
 
@@ -312,8 +316,8 @@ async def list_orders(mine: bool = False, user=Depends(current_user)):
     query = {"is_archived": {"$ne": True}}
     orders = await db.orders.find(query, {"_id": 0}).sort("created_at", -1).to_list(2000)
     if mine:
-        orders = [o for o in orders if o.get("asignado_a") == user["id"] or
-                  (user.get("departamento") and o.get("stage") == user.get("departamento"))]
+        depts = my_depts(user)
+        orders = [o for o in orders if o.get("asignado_a") == user["id"] or o.get("stage") in depts]
     
     return [hide_money(enrich_order(o), user) for o in orders]
 

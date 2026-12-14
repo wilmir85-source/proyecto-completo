@@ -1,39 +1,43 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 
 const POLL_MS = 15000;
-const CACHE_KEY = "mj_inbox_cache";
-const SEEN_KEY = "mj_inbox_seen";
+const cacheKey = (uid) => `mj_inbox_cache_${uid}`;
+const seenKey = (uid) => `mj_inbox_seen_${uid}`;
 
-const readCache = () => {
-  try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || { items: [], no_leidas: 0 }; } catch { return { items: [], no_leidas: 0 }; }
+const readCache = (uid) => {
+  try { return JSON.parse(localStorage.getItem(cacheKey(uid))) || { items: [], no_leidas: 0 }; } catch { return { items: [], no_leidas: 0 }; }
 };
 
-const announceNew = (items) => {
-  const raw = localStorage.getItem(SEEN_KEY);
+const announceNew = (uid, items) => {
+  const raw = localStorage.getItem(seenKey(uid));
   const seen = new Set(raw ? JSON.parse(raw) : []);
   if (raw) {
     items.filter((n) => !n.leida && !seen.has(n.id)).slice(0, 3).reverse()
       .forEach((n) => toast(n.titulo, { description: n.mensaje, duration: 8000 }));
   }
-  localStorage.setItem(SEEN_KEY, JSON.stringify(items.map((n) => n.id)));
+  localStorage.setItem(seenKey(uid), JSON.stringify(items.map((n) => n.id)));
 };
 
 export const useInbox = () => {
-  const [items, setItems] = useState(() => readCache().items);
-  const [unread, setUnread] = useState(() => readCache().no_leidas);
+  const { user } = useAuth();
+  const uid = user?.id;
+  const [items, setItems] = useState(() => readCache(uid).items);
+  const [unread, setUnread] = useState(() => readCache(uid).no_leidas);
+  useEffect(() => { const c = readCache(uid); setItems(c.items); setUnread(c.no_leidas); }, [uid]);
 
   const save = (data) => {
     setItems(data.items);
     setUnread(data.no_leidas);
-    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    if (uid) localStorage.setItem(cacheKey(uid), JSON.stringify(data));
   };
 
-  const load = useCallback(() => api.get("/notifications/inbox").then(({ data }) => {
-    announceNew(data.items);
+  const load = useCallback(() => uid && api.get("/notifications/inbox").then(({ data }) => {
+    announceNew(uid, data.items);
     save(data);
-  }).catch(() => {}), []);
+  }).catch(() => {}), [uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     load();

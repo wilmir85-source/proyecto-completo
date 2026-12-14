@@ -1,0 +1,38 @@
+{
+  "summary": "Iter19: tested in-app notifications (bell, badge, panel, per-item read, read-all, open/navigate, sonner toast via 15s poll, localStorage cache), the machine import flow (NewOrderDialog fields, persistence, import-info card, create and advance notifications), the overdue check (endpoint, recipients, daily dedupe, MisTrabajos counter) and regressions (login for 3 accounts, normal route advance, /recuperar, Tablero). Backend pytest: 10/10 passed. Frontend: every requested flow passed. A toast arrived about 11s after an order was created as ventas through the API, and the panel count went from 14 to 13 sin leer after one read. Import UI saved proveedor, costo and fecha. MisTrabajos as maria shows a red counter with value 1.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/orders (import)", "issue": "fecha_llegada_estimada is stored as a raw string with no checks. The UI sends an ISO datetime ('2027-02-10T12:00:00.000Z') while the API accepts any string, such as '2027-01-15', so stored formats are mixed."},
+      {"endpoint": "check_overdue_orders", "issue": "The overdue_alerts dedupe row is written before delivery. If deliver_to fails, nobody gets the alert that day and it is not retried."},
+      {"endpoint": "GET /api/orders?mine=true", "issue": "It compares departamento == stage, which fails when departamento is a list. my_depts() in overdue_check handles lists, so the job list and the overdue counter can disagree for users with several departments."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "useInbox / AuthContext logout", "issue": "Logout only removes jarvis_token. mj_inbox_cache and mj_inbox_seen are not tied to the user or cleared. When another user logs in on the same device, the bell first shows the previous user's notifications (a privacy leak) until the first fetch. That user's unread items are also missing from the previous user's seen list, so up to 3 old unread items appear as toasts on login.", "selector": "[data-testid=notification-bell]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "NewOrderDialog / OrderDetail", "issues": ["input-import-llegada and 'Fecha de entrega estimada' use the browser's native date picker instead of the shadcn Calendar", "The OrderDetail 'Eliminar / Cancelar' button shows two trash icons (lucide icon plus 🗑️ emoji)"]},
+      {"screen": "Notification bell", "issues": ["The badge shows '9+' while the panel header shows the exact count (e.g. 14). This is acceptable, but a badge decrement can't be seen while the count is above 9."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter19_notifications_import_overdue.py", "/app/test_reports/pytest/iter19.xml"],
+  "action_items": [
+    "Clear mj_inbox_cache and mj_inbox_seen on logout, or key them by user id, so cached notifications don't leak between users and old items don't toast on login",
+    "Normalize fecha_llegada_estimada (validate it as a date or ISO string) on the backend",
+    "Optional: replace the native date inputs with the shadcn Calendar; remove the duplicate trash icon"
+  ],
+  "critical_code_review_comments": [
+    "routes_orders.py is 571 lines and close to the 700-line limit; consider moving the overdue logic into its own module",
+    "In order_events.deliver_to, push notifications and trim_inbox run one after another for each recipient. With many staff or department users, an overdue sweep over many orders could take a while; it runs in the background, so this is acceptable",
+    "cleanup-photos and cleanup-archive GET endpoints have no auth (existing code, not new, but worth flagging: cleanup-archive hard-deletes data)"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter19_notifications_import_overdue.py"],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "Created TEST_ orders: TEST_Notif, TEST_Import, TEST_Late, TEST_Reg (pytest), TEST_UIToast (MJ-0085) and TEST_UIImport (MJ-0086). All were deleted by id through DELETE /api/orders/{id}, which soft-archives them. Their inbox notifications remain in user inboxes. maria's departamento was left as 'Importación de máquinas', as E1 set it.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Notifications: GET /api/notifications/inbox returns {items, no_leidas}. Overdue: POST /api/orders/overdue/check returns {mios, pedidos}. The import route is Ventas -> Comprada (USA) -> En Bodega USA -> En Vuelo a GT -> En Aduana (GT) [stage 'Importación de máquinas'] -> Lista en Taller [stage Terminado] -> Entregado. Toasts are sonner, selector [data-sonner-toast]. Email (forgot-password) was not re-sent this iteration because of the rate limit and because it was out of scope."
+}
