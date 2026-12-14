@@ -41,7 +41,7 @@ async def vapid_public_key():
 
 class PushSubscription(BaseModel):
     endpoint: str
-    expirationTime: str | None = None
+    expirationTime: int | float | str | None = None
     keys: dict
 
 @router.post("/notifications/subscribe")

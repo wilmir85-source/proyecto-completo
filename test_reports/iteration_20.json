@@ -1,0 +1,36 @@
+{
+  "summary": "Iter20: tested the VAPID key (generated once and stored in the DB), push subscribe and test push, the cron overdue-summary (auth, per-worker summary, grouped staff summary, X-Webhook-Id idempotency), the /importaciones page and the OrderDetail ImportTimeline, nav visibility, the /iphone NotificationButton and regressions. Backend pytest: 9/9 passed. The VAPID key is 87 chars, base64url, and stayed the same over repeated calls and after a supervisor restart of the backend. Subscribe stored push_vapid. The test push returned 400, the backend did not crash, and the fake FCM subscription was unset after the 404/410. The cron returned 401 with no bearer and with a wrong bearer, and {accepted:true} with the correct one. maria got 'Resumen de atrasos de hoy' with only her order and '4 días'. admin and ventas each got one 'Resumen de atrasos por departamento' containing both orders under 'Ventas (n)'. Sending the same X-Webhook-Id again created no duplicates. UI: an import created through NewOrderDialog appeared on /importaciones with its stats, compact timeline and 'Llega en 38 días' badge. An import with a past arrival date showed 'Atrasada 3 días' and MJ-0079 showed 'Ya llegó al taller'. The card opened OrderDetail with import-timeline and 'Ventas · ahora'. btn-work-next moved the step to 'Comprada (USA) · ahora' with today's date, and the stats changed from 0 to 1 'En camino'. /iphone renders btn-enable-push with no page errors. The bell panel, MisTrabajos overdue counter, login for 3 accounts and /recuperar all work.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/notifications/subscribe", "issue": "PushSubscription.expirationTime is typed str|None. Browsers send null or a number (epoch ms), and Pydantic v2 will not coerce an int to str, so subscribe returns 422 for any push service that sets an expiration. Use int|float|None or Any."},
+      {"endpoint": "GET /api/orders (used by /importaciones)", "issue": "Any trabajador gets every order, including import cost and proveedor, so the hidden nav is not real access control (this was already the case before this iteration)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "App.js /importaciones route", "issue": "The route has no RoleGate or canSeeImports guard. A trabajador with no import department does not see nav-imports, but opening /importaciones directly shows every import card and opens OrderDetail.", "selector": "[data-testid^=import-card-]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/importaciones (light theme)", "issues": ["In compact timelines, the current-step dot (bg-[#c5a572]/20 with pulse) looks almost the same as future steps on the light cream background, so the 'Ventas' current step is hard to spot"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter20_push_cron_imports.py", "/app/test_reports/pytest/iter20.xml"],
+  "action_items": [
+    "Change PushSubscription.expirationTime to accept a number (Optional[float] or Any) so subscriptions with an expiration don't get a 422",
+    "Optional: guard the /importaciones route with canSeeImports (redirect to '/') to match the nav visibility",
+    "Optional: make the current-step dot in the compact timeline stand out more in the light theme"
+  ],
+  "critical_code_review_comments": [
+    "Uvicorn's WatchFiles reloads the backend when files under backend/tests change. A test edit during a cron run kills the background spawn() task, but this only matters in preview",
+    "run_overdue_summary sends to every worker, admin and ventas one after another, each with a blocking-in-thread webpush. That is fine at this scale",
+    "When Notification.permission is granted, syncPush runs on every app load and POSTs /notifications/subscribe each time. This is harmless but chatty"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter20_push_cron_imports.py"],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "100% of requested flows (1 low-priority route-guard gap)"},
+  "seed_data_creation": "Created TEST orders: TEST_SumMaria (MJ-0087) and TEST_SumOther (MJ-0088) from pytest, TEST_UIImp20 (MJ-0089) from the UI and TEST_LateArr (MJ-0090) through the API. All were deleted by id (soft archive). Created TEST user test_push_6c6bd5@example.com (id 9b11112d-25b6-4288-9d99-ab5f49859b82, trabajador) and set it to activo=false with PATCH because there is no delete endpoint. Their inbox items and the cron_runs rows remain. No real accounts' push subscriptions were touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the backend tests with REACT_APP_BACKEND_URL and WEBHOOK_CRON_SECRET exported from the .env files without printing them (export $(grep ^WEBHOOK_CRON_SECRET= backend/.env | tr -d '\"' | xargs)). Use pytest -p no:xdist -o addopts=''. The cron runs in the background, so wait about 5s before checking the inbox. Inbox items have titulo and mensaje. Test push subscriptions only on a TEST user, never on admin, ventas or maria (they may have real phones). Real OS push delivery was not checked because the browser was headless."
+}

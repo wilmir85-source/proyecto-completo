@@ -17,6 +17,7 @@ import JarvisHUD from "@/pages/JarvisHUD";
 import Produccion from "@/pages/Produccion";
 import MisTrabajos from "@/pages/MisTrabajos";
 import Importaciones from "@/pages/Importaciones";
+import { canSeeImports } from "@/lib/nav";
 import Ventas from "@/pages/Ventas";
 import Equipo from "@/pages/Equipo";
 import IPhone from "@/pages/IPhone";
@@ -45,6 +46,11 @@ function Protected({ children }) {
 function RoleGate({ roles, children }) {
   const { user } = useAuth();
   return roles.includes(user?.role) ? children : <Navigate to="/" replace />;
+}
+
+function ImportsGate({ children }) {
+  const { user } = useAuth();
+  return canSeeImports(user) ? children : <Navigate to="/" replace />;
 }
 
 // CANDADO A PRUEBA DE FALLOS
@@ -89,7 +95,7 @@ export default function App() {
             <Route path="/pedidos" element={<Tablero />} />
             <Route path="/produccion" element={<Produccion />} />
             <Route path="/mis-trabajos" element={<MisTrabajos />} />
-            <Route path="/importaciones" element={<Importaciones />} />
+            <Route path="/importaciones" element={<ImportsGate><Importaciones /></ImportsGate>} />
             <Route path="/ventas" element={<RoleGate roles={ADMIN_VENTAS}><Ventas /></RoleGate>} />
             <Route path="/tareas" element={<Tareas />} />
             <Route path="/clientes" element={<RoleGate roles={ADMIN_VENTAS}><Clientes /></RoleGate>} />

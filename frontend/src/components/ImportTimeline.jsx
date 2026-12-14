@@ -45,7 +45,7 @@ const fmt = (iso) => new Date(iso).toLocaleDateString("es", { day: "numeric", mo
 
 const Dot = ({ s, size = "w-9 h-9" }) => {
   const Icon = ICONS[s.step] || Store;
-  const cls = s.done ? "bg-[#c5a572] text-black border-[#c5a572]" : s.current ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572] animate-pulse" : "bg-zinc-900 text-zinc-500 border-zinc-700";
+  const cls = s.done ? "bg-[#c5a572] text-black border-[#c5a572]" : s.current ? "bg-[#c5a572]/40 text-[#7a5717] dark:text-[#e3c993] border-[#b8893b] ring-4 ring-[#c5a572]/40" : "bg-zinc-900 text-zinc-500 border-zinc-700";
   return <span className={`${size} shrink-0 rounded-full border-2 flex items-center justify-center ${cls}`}><Icon className="w-4 h-4" /></span>;
 };
 

@@ -78,3 +78,9 @@ admin, ventas (staff: see money), trabajador (no money).
 - check_overdue_orders(): al login (segundo plano) y POST /api/orders/overdue/check; 1 aviso/pedido/día (db.overdue_alerts) a asignado + depto de la etapa + admin/ventas. MisTrabajos: contador "Pedidos atrasados a mi cargo".
 - core.STAGES incluye etapas de importación (el auto-push había borrado el commit 049c109; restaurado en a7128a6).
 - Pendiente: push real del sistema requiere VAPID_PRIVATE_KEY/VAPID_PUBLIC_KEY en el servidor (no están en los secretos de esta app).
+
+## 2026-12-14 Push real, Importaciones, resumen de atrasos (fix-notas-v2 cf57ad2)
+- Push web: llaves VAPID generadas una vez y guardadas en db.settings{id:"vapid"} (env VAPID_* tiene prioridad). GET /api/notifications/vapid-public-key. lib/push.js syncPush(): se re-suscribe sola al abrir la app si ya hay permiso; botón en /iphone. Solo se envía a suscripciones con push_vapid actual. Arreglado: vapid_claims ya no se reutiliza mutado.
+- Importaciones: ImportTimeline en el detalle del pedido + página /importaciones (admin/ventas o depto con "importa"), con llegada estimada y contadores.
+- Cron overdue-summary 8:00 America/Guatemala -> POST /api/cron/overdue-summary: cada trabajador recibe solo sus atrasos; admin/ventas por departamento.
+- iPhone: alertas solo con la app agregada a la pantalla de inicio (iOS 16.4+).
