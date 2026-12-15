@@ -1,6 +1,6 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { MoneyGate } from "@/lib/permissions";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { money, fmtDate } from "@/lib/stages";
 import { useAuth } from "@/context/AuthContext";
 import { OrderPhotos } from "@/components/OrderPhotos";
@@ -21,9 +21,8 @@ import { ReceiptGenerator } from "@/components/ReceiptGenerator";
 import { DueBadge, StageBadge } from "@/components/Badges";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { Trash2, CheckCircle2, X } from "lucide-react";
+import { Trash2, CheckCircle2, RotateCcw, ShieldCheck, Loader2, PackageCheck } from "lucide-react";
 
-// Separador elegante (hilo de oro)
 const Section = ({ children }) => <div className="border-t border-[#c5a572]/20 pt-4 mt-2">{children}</div>;
 
 const SPEC_FIELDS = [["correo_cliente", "Correo del cliente"]];
@@ -70,108 +69,165 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
   const order = current || last.current;
   const staff = ["admin", "ventas"].includes(user?.role);
   const canEdit = !!order && (staff || order.asignado_a === user?.id || order.stage === user?.departamento);
-  
+  const [busy, setBusy] = useState(false);
+
+  const isEntregado = order?.stage === "Entregado";
+  const isTerminado = order?.stage === "Terminado";
+
+  // ✅ TRABAJADOR: Marcar su trabajo como Terminado
+  const marcarTerminado = async () => {
+    if (!window.confirm("¿Confirmas que terminaste tu parte del trabajo? Se notificará a Ventas/Admin.")) return;
+    setBusy(true);
+    try {
+      await api.patch(`/orders/${order.id}`, { stage: "Terminado", progreso: 100 });
+      toast.success("¡Trabajo marcado como Terminado! Ventas/Admin ha sido notificado.");
+      onChange?.();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Error al marcar como terminado");
+    }
+    setBusy(false);
+  };
+
+  // ✅ ADMIN/VENTAS: Cerrar orden y entregar al cliente
+  const cerrarYEntregar = async () => {
+    if (!window.confirm("¿Confirmas que el cliente ya recibió el pedido y se cerró la cuenta?")) return;
+    setBusy(true);
+    try {
+      await api.patch(`/orders/${order.id}`, { stage: "Entregado" });
+      toast.success("¡Pedido entregado y cerrado con éxito!");
+      onChange?.();
+      onClose?.();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Error al cerrar pedido");
+    }
+    setBusy(false);
+  };
+
+  // ✅ ADMIN/VENTAS: Reabrir pedido entregado
+  const reabrirPedido = async () => {
+    if (!window.confirm("¿Seguro que deseas reabrir este pedido? Volverá a Ventas y se reiniciará el proceso.")) return;
+    setBusy(true);
+    try {
+      await api.post(`/orders/${order.id}/reabrir`);
+      toast.success("Pedido reabierto y enviado a Ventas");
+      onChange?.();
+      onClose?.();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Error al reabrir");
+    }
+    setBusy(false);
+  };
+
+  // ✅ ADMIN/VENTAS: Archivar/Cancelar pedido
+  const archivarPedido = async () => {
+    if (!window.confirm("¿Estás seguro de eliminar/cancelar este pedido? Se moverá al Historial.")) return;
+    setBusy(true);
+    try {
+      await api.delete(`/orders/${order.id}`);
+      toast.success("Pedido archivado");
+      onChange?.();
+      onClose?.();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Error al archivar");
+    }
+    setBusy(false);
+  };
+
+  const btn = "w-full min-h-[48px] font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-colors shadow-lg disabled:opacity-50";
+
   return (
     <Dialog open={!!current} onOpenChange={(o) => !o && onClose()}>
-      
-      {/* EFECTO DE CRISTAL Y BORDE DORADO EN LA VENTANA */}
-      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-lg max-h-[85dvh] overflow-y-auto overflow-x-hidden overscroll-contain z-[100] bg-zinc-950/95 backdrop-blur-2xl border-[#c5a572]/40 p-4 sm:p-5 pb-[calc(7rem+env(safe-area-inset-bottom))] shadow-2xl rounded-2xl [&>*]:min-w-0 [&>.absolute.right-4]:hidden" data-testid="order-detail">
+      <DialogContent className="w-[95vw] sm:max-w-lg md:max-w-2xl lg:max-w-[1200px] xl:max-w-[1320px] max-h-[85dvh] lg:max-h-[92vh] overflow-y-auto overflow-x-hidden overscroll-contain z-[100] bg-zinc-950/80 backdrop-blur-2xl border-[#c5a572]/40 p-5 lg:p-7 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-7 shadow-2xl rounded-2xl" data-testid="order-detail">
         {order && (
           <>
-            <div className="sticky top-1 z-30 h-0 flex justify-end pointer-events-none">
-              <DialogClose className="pointer-events-auto -mt-1 -mr-1 w-11 h-11 rounded-full flex items-center justify-center bg-zinc-900/90 border border-white/15 text-zinc-100 shadow-lg backdrop-blur-md hover:border-[#c5a572]/60 active:scale-95 transition-all" aria-label="Cerrar" data-testid="order-detail-close">
-                <X className="w-5 h-5" />
-              </DialogClose>
-            </div>
             <DialogHeader>
-              <DialogTitle className="font-display text-2xl text-gold-gradient pr-10 break-words">{order.cliente}</DialogTitle>
+              <DialogTitle className="font-display text-2xl text-gold-gradient pr-8 break-words">{order.cliente}</DialogTitle>
             </DialogHeader>
-            
-            {/* FOLIO ESTILO SELLO DE LUJO */}
-            <div className="inline-block max-w-full break-all text-xs font-mono font-bold text-[#c5a572] bg-[#c5a572]/10 px-2 py-0.5 rounded border border-[#c5a572]/30 mb-3 mt-1 tracking-wider sm:tracking-widest" data-testid="detail-folio">
+
+            <div className="inline-block max-w-full break-all text-xs font-mono font-bold text-[#c5a572] bg-[#c5a572]/10 px-2 py-0.5 rounded border border-[#c5a572]/30 mb-3 mt-1 tracking-widest" data-testid="detail-folio">
               FOLIO: {order.folio || "S/N"}
             </div>
-            
-            <div className="space-y-4 min-w-0">
-              <div className="flex flex-wrap gap-2 items-center">
-                <StageBadge stage={order.stage} />
-                <DueBadge status={order.estado_entrega} testid="detail-due-status" />
-                <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
+
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-6 items-start">
+              <div className="lg:sticky lg:top-0 min-w-0">
+                <div className="rounded-2xl border border-[#c5a572]/30 bg-black/30 p-3">
+                  <OrderPhotos order={order} onChange={onChange} readOnly={!canEdit} />
+                </div>
               </div>
 
-              <ClientSpecs order={order} />
-              <RouteBlock order={order} />
-              <Specs order={order} staff={staff} />
-              {order.molde_id && <OrderMoldCard moldId={order.molde_id} />}
-              
-              <div className="text-xs text-zinc-400 flex flex-wrap gap-x-6 gap-y-2 bg-black/20 p-3 rounded-lg">
-                {order.telefono_cliente && <span>Teléfono: <span className="text-zinc-200">{order.telefono_cliente}</span></span>}
-                <MoneyGate><span>Precio: <span className="text-gold-gradient font-bold text-sm">{money(order.precio)}</span></span></MoneyGate>
-                {order.creado_por && <span>Creado por: <span className="text-zinc-200">{order.creado_por}</span></span>}
-              </div>
-              
-              
-              <div className="flex flex-col gap-2 min-w-0 [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-[48px] [&_button]:py-3 [&_button]:text-center [&_a]:whitespace-normal [&_a]:h-auto [&_a]:min-h-[48px]" data-testid="detail-actions">
-                {canEdit && <PdfButton order={order} />}
-                {staff && <ShareButton order={order} />}
-                {staff && (order.stage === "Entregado" || order.is_archived) && <ReceiptGenerator order={order} />}
-              </div>
-              
-              <div className="flex flex-col gap-3 mt-4 pt-4 border-t border-[#c5a572]/20">
-                
-                {/* BOTÓN DE ENTREGADO */}
-                {staff && order.stage === "Terminado" && (
-                  <button data-testid="btn-mark-delivered"
-                    onClick={async () => {
-                      if (window.confirm("¿Confirmas que el cliente ya recibió el pedido y se cerró la cuenta?")) {
-                        try {
-                          await api.patch(`/orders/${order.id}`, { stage: "Entregado" });
-                          toast.success("¡Pedido entregado con éxito!");
-                          onChange(); 
-                          onClose();   
-                        } catch (e) {
-                          toast.error("Error al marcar como entregado");
-                        }
-                      }
-                    }}
-                    className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-900/40 transform hover:scale-[1.01]"
-                  >
-                    <CheckCircle2 className="w-5 h-5" /> ✅ Marcar como Entregado
-                  </button>
+              <div className="space-y-4 min-w-0">
+                <div className="flex flex-wrap gap-2 items-center">
+                  <StageBadge stage={order.stage} />
+                  <DueBadge status={order.estado_entrega} testid="detail-due-status" />
+                  <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
+                </div>
+
+                <ClientSpecs order={order} />
+                <RouteBlock order={order} />
+                <Specs order={order} staff={staff} />
+                {order.molde_id && <OrderMoldCard moldId={order.molde_id} />}
+
+                {order.requiere_anticipo === false && order.precio > 0 && (
+                  <div className="text-xs bg-emerald-950/30 border border-emerald-800/40 rounded-lg px-3 py-2 flex items-center gap-2 text-emerald-300" data-testid="detail-trusted-client">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span className="font-bold">Cliente de confianza (sin anticipo obligatorio)</span>
+                  </div>
                 )}
 
-                {/* BOTÓN DE ELIMINAR */}
-                {staff && (
-                  <button 
-                    onClick={async () => {
-                      if (window.confirm("¿Estás seguro de eliminar/cancelar este pedido? Se moverá al Historial.")) {
-                        try {
-                          await api.delete(`/orders/${order.id}`);
-                          toast.success("Pedido archivado");
-                          onChange();
-                          onClose();
-                        } catch (e) {
-                          toast.error("Error al archivar");
-                        }
-                      }
-                    }}
-                    className="w-full bg-zinc-900/50 border border-red-900/50 hover:bg-red-950/40 text-red-400 font-medium py-3 rounded-xl flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <Trash2 className="w-5 h-5" /> 🗑️ Eliminar / Cancelar
-                  </button>
-                )}
-              </div>
+                <div className="text-xs text-zinc-400 flex flex-wrap gap-x-6 gap-y-2 bg-black/20 p-3 rounded-lg">
+                  {order.telefono_cliente && <span>Teléfono: <span className="text-zinc-200">{order.telefono_cliente}</span></span>}
+                  <MoneyGate><span>Precio: <span className="text-gold-gradient font-bold text-sm">{money(order.precio)}</span></span></MoneyGate>
+                  {order.creado_por && <span>Creado por: <span className="text-zinc-200">{order.creado_por}</span></span>}
+                </div>
 
-              {/* El componente OrderWork contiene los inputs (Departamento, Progreso, etc.) */}
-              {canEdit && order.stage !== "Entregado" && <Section><WorkActions key={`${order.id}-${order.stage}-${order.paso}-${!!order.pausa}`} order={order} onChange={onChange} /></Section>}
-              <Section>{canEdit
-                ? <OrderWork key={`${order.id}-${order.progreso}`} order={order} staff={staff} users={users} onChange={onChange} />
-                : <div className="text-xs text-zinc-400 bg-zinc-900/60 border border-white/5 rounded-lg p-3" data-testid="detail-readonly-hint">Solo lectura: este trabajo está en {order.stage}{order.asignado_nombre ? ` con ${order.asignado_nombre}` : ""}. Puedes actualizarlo cuando llegue a tu departamento o te lo asignen.</div>}</Section>
-              <MoneyGate><Section><OrderPayments order={order} onChange={onChange} /></Section></MoneyGate>
-              {isImportOrder(order) && <Section><ImportTimeline order={order} />{staff && <ArrivalNotice key={order.id} order={order} onChange={onChange} />}</Section>}
-              <Section><StageTimes order={order} /></Section>
-              <Section><OrderHistory order={order} onChange={onChange} readOnly={!canEdit} /></Section>
-              <Section><OrderPhotos order={order} onChange={onChange} readOnly={!canEdit} /></Section>
+                <div className="flex flex-col gap-2 min-w-0 [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-[48px] [&_button]:py-3 [&_a]:whitespace-normal [&_a]:h-auto [&_a]:min-h-[48px]" data-testid="detail-actions">
+                  {canEdit && <PdfButton order={order} />}
+                  {staff && <ShareButton order={order} />}
+                  {staff && (isEntregado || order.is_archived) && <ReceiptGenerator order={order} />}
+                </div>
+
+                <div className="flex flex-col gap-3 pt-4 border-t border-[#c5a572]/20">
+                  {canEdit && !staff && !order.ruta && !isTerminado && !isEntregado && (
+                    <button onClick={marcarTerminado} disabled={busy} data-testid="btn-mark-finished" className={`${btn} bg-blue-600 hover:bg-blue-500 text-white`}>
+                      {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <PackageCheck className="w-5 h-5" />} Marcar mi trabajo como Terminado
+                    </button>
+                  )}
+                  {staff && isTerminado && (
+                    <button onClick={cerrarYEntregar} disabled={busy} data-testid="btn-mark-delivered" className={`${btn} bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/40`}>
+                      {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5" />} Cerrar orden y entregar al cliente
+                    </button>
+                  )}
+                  {staff && isEntregado && (
+                    <button onClick={reabrirPedido} disabled={busy} data-testid="btn-reopen-order" className={`${btn} bg-amber-500 hover:bg-amber-400 text-black`}>
+                      {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <RotateCcw className="w-5 h-5" />} Reabrir pedido (volver a Ventas)
+                    </button>
+                  )}
+                  {staff && (
+                    <button onClick={archivarPedido} disabled={busy} data-testid="btn-archive-order" className={`${btn} shadow-none bg-zinc-900/50 border border-red-900/50 hover:bg-red-950/40 text-red-400 font-medium`}>
+                      <Trash2 className="w-5 h-5" /> {isEntregado ? "Archivar pedido" : "Eliminar / Cancelar pedido"}
+                    </button>
+                  )}
+                  {!staff && isTerminado && (
+                    <div className="flex items-center gap-2 text-xs text-zinc-400 bg-blue-950/20 border border-blue-800/30 rounded-lg px-3 py-2">
+                      <ShieldCheck className="w-4 h-4 shrink-0" /> Trabajo terminado. Ventas/Admin debe cerrar la orden y entregar al cliente.
+                    </div>
+                  )}
+                  {!staff && isEntregado && (
+                    <div className="flex items-center gap-2 text-xs text-zinc-400 bg-emerald-950/20 border border-emerald-800/30 rounded-lg px-3 py-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" /> Pedido entregado al cliente. Solo Admin/Ventas pueden reabrirlo.
+                    </div>
+                  )}
+                </div>
+
+                {canEdit && !isEntregado && <Section><WorkActions key={`${order.id}-${order.stage}-${order.paso}-${!!order.pausa}`} order={order} onChange={onChange} /></Section>}
+                <Section>{canEdit
+                  ? <OrderWork key={`${order.id}-${order.progreso}`} order={order} staff={staff} users={users} onChange={onChange} />
+                  : <div className="text-xs text-zinc-400 bg-zinc-900/60 border border-white/5 rounded-lg p-3" data-testid="detail-readonly-hint">Solo lectura: este trabajo está en {order.stage}{order.asignado_nombre ? ` con ${order.asignado_nombre}` : ""}. Puedes actualizarlo cuando llegue a tu departamento o te lo asignen.</div>}</Section>
+                <MoneyGate><Section><OrderPayments order={order} onChange={onChange} /></Section></MoneyGate>
+                {isImportOrder(order) && <Section><ImportTimeline order={order} />{staff && <ArrivalNotice key={order.id} order={order} onChange={onChange} />}</Section>}
+                <Section><StageTimes order={order} /></Section>
+                <Section><OrderHistory order={order} onChange={onChange} readOnly={!canEdit} /></Section>
+              </div>
             </div>
           </>
         )}

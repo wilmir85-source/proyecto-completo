@@ -160,11 +160,8 @@ export default function Moldes() {
     setBatchMoldes(nuevos);
   };
 
-  const removeBatchItem = (index) => {
-    setBatchMoldes(batchMoldes.filter((_, i) => i !== index));
-  };
-
   const s = {
+    closeBtn: { background: "none", border: "none", color: "var(--m-muted)", cursor: "pointer", width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center" },
     btnPrimary: { background: "linear-gradient(135deg, #f0d391 0%, #d2ab62 50%, #b08033 100%)", color: "#23180a", border: "none", padding: "12px 20px", borderRadius: "8px", fontWeight: "bold", cursor: "pointer", fontSize: "14px" },
     btnSecondary: { background: "var(--m-surface-2)", color: "var(--m-text)", border: "1px solid var(--m-border)", padding: "12px 20px", borderRadius: "8px", cursor: "pointer", fontSize: "14px" },
     modalBg: { position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "var(--m-overlay)", backdropFilter: "blur(5px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: "10px" },
@@ -267,9 +264,14 @@ export default function Moldes() {
       <NewMoldeDialog open={newOpen} onClose={() => setNewOpen(false)} libraries={libraries} defaultLib={currentLib?.id || ""} defaultCat={f.cat} onCreated={loadMolds} />
       <MoldeDetail moldId={detailId} libraries={libraries} onClose={() => setDetailId(null)} onChanged={loadMolds} onOpenOther={setDetailId} />
 
+      {/* Modal batch OCR */}
       {batchOpen && (
         <div style={s.modalBg} data-testid="scan-review">
           <div style={s.modal}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+              <h2 style={{ color: "#c5a572", margin: 0, fontSize: "20px", fontFamily: "'Cormorant Garamond', serif" }}>Revisar Lista Escaneada</h2>
+              <button style={s.closeBtn} onClick={() => setBatchOpen(false)}><X className="w-5 h-5" /></button>
+            </div>
             <div style={{ background: "var(--m-surface-2)", padding: "15px", borderRadius: "8px", marginBottom: "15px", borderLeft: "4px solid var(--m-gold)" }}>
               <label style={{ ...s.label, marginTop: 0 }}>Título General de la Hoja</label>
               <input style={s.input} value={batchTitle} onChange={(e) => setBatchTitle(e.target.value)} placeholder="Ej. Anillo Graduación de Mujer" />
@@ -280,11 +282,10 @@ export default function Moldes() {
             <div style={{ display: "flex", flexDirection: "column" }}>
               {batchMoldes.map((m, idx) => (
                 <div key={idx} style={s.batchCard}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <span style={{ color: "var(--m-gold)", fontWeight: "bold", fontSize: "12px" }}>MOLDE {idx + 1}</span>
-                    <button onClick={() => removeBatchItem(idx)} style={{ background: "none", border: "none", color: "var(--m-danger)", cursor: "pointer", fontSize: "16px" }}>❌ Borrar</button>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                    <span style={{ color: "#c5a572", fontWeight: 700, fontSize: "12px", letterSpacing: "1px" }}>MOLDE {idx + 1}</span>
+                    <button onClick={() => setBatchMoldes(batchMoldes.filter((_, i) => i !== idx))} style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "12px", fontWeight: 700 }}>Quitar</button>
                   </div>
-
                   <div style={s.row}>
                     <div style={s.col}><label style={s.label}>N° Molde</label><input style={s.input} value={m.numero} onChange={(e) => updateBatchItem(idx, 'numero', e.target.value)} placeholder="Vacío = automático" /></div>
                     <div style={s.col}><label style={s.label}>Medida</label><input style={s.input} value={m.medida} onChange={(e) => updateBatchItem(idx, 'medida', e.target.value)} placeholder="Ej. 10x8" /></div>

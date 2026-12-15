@@ -22,6 +22,8 @@ LEGACY_IMPORT_STAGE = {"Lista en Taller": "Terminado", "Entregada al Cliente": "
 def is_import(o: dict) -> bool:
     return o.get("tipo_trabajo") == "importacion" or o.get("tipo") == IMPORT_DEPT
 
+SUBTIPOS_DISENO_VALIDOS = ["solo_cera", "con_molde", "resina_estandar", "resina_castable"]
+
 
 class OrderIn(BaseModel):
     cliente: str
@@ -117,7 +119,6 @@ async def get_order_or_404(order_id):
     return o
 
 
-# ---------- Core operations (reused by Jarvis tools) ----------
 async def op_create_order(data: dict, user) -> dict:
     check_stage(data.get("stage"))
     check_tipo(data.get("tipo"))
@@ -127,6 +128,10 @@ async def op_create_order(data: dict, user) -> dict:
     if steps:
         data.update({"stage": "Ventas", "paso": 0, "es_castable": data["tipo_trabajo"] == "fundicion",
                      "notas": with_route_tag(data.get("notas"), steps)})
+    
+    if data.get("tipo") == "Diseño con molde" and data.get("sub_tipo_3d"):
+        if data["sub_tipo_3d"] not in SUBTIPOS_DISENO_VALIDOS:
+            raise HTTPException(400, f"sub_tipo_3d inválido. Opciones: {', '.join(SUBTIPOS_DISENO_VALIDOS)}")
     
     counter = await db.counters.find_one_and_update(
         {"_id": "order_folio"},
@@ -332,6 +337,16 @@ async def check_late_imports() -> int:
     return sent
 
 
+@router.post("/orders/{order_id}/reabrir")
+async def reopen_order(order_id: str, user=Depends(STAFF)):
+    order = await get_order_or_404(order_id)
+    if order.get("stage") != "Entregado":
+        raise HTTPException(400, "Solo se puede reabrir un pedido entregado")
+    await db.orders.update_one({"id": order_id}, {"$set": {"stage": "Ventas", "paso": 0, "progreso": 0, "updated_at": now_iso()},
+                                                  "$push": {"historial": log_entry(user, "🔄 Pedido reabierto: regresa a Ventas")}})
+    return hide_money(enrich_order(await get_order_or_404(order_id)), user)
+
+
 @router.post("/orders/{order_id}/aviso-llegada")
 async def mark_arrival_notice(order_id: str, user=Depends(STAFF)):
     order = await get_order_or_404(order_id)
@@ -426,7 +441,7 @@ async def create_order(payload: OrderIn, user=Depends(STAFF)):
 @router.patch("/orders/{order_id}")
 async def update_order(order_id: str, payload: OrderUpdate, user=Depends(current_user)):
     update = payload.model_dump(exclude_unset=True)
-    update = {k: v for k, v in update.items() if v is not None or k in ("asignado_a", "peso_metal", "fecha_entrega")}
+    update = {k: v for k, v in update.items() if v is not None or k in ("asignado_a", "peso_metal", "fecha_entrega", "es_castable", "sub_tipo_3d", "requiere_anticipo")}
     return hide_money(await op_update_order(order_id, update, user), user)
 
 
