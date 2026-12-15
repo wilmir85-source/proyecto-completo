@@ -93,3 +93,8 @@ admin, ventas (staff: see money), trabajador (no money).
 ## 2026-12-15 Fix importaciones sin ruta (fix-notas-v2 e43b245)
 - Pedidos tipo "Importación de máquinas" sin tipo_trabajo: cambiar import_status ahora mueve stage (Importación de máquinas / Terminado en Lista en Taller / Entregado) y progreso (17..100). Botón "Avanzar paquete a X" (btn-advance-import) en OrderWork; select muestra "Sin iniciar (en Ventas)" si no hay import_status.
 - Nota: el botón "Avanzar paquete" que vio el usuario existe en la rama vieja fix-final-v3 (otro OrderWork); main/fix-notas-v2 usan el OrderWork actual.
+
+## 2026-12-15 Reparación post-merge de main en fix-notas-v2 (b5fd2e0)
+- La unión de main dejó OrderWork/OrderDetail/Moldes/NewOrderDialog con variables inexistentes y backend sin ORDER_TYPES / PDF roto; Vercel compilaba (DISABLE_ESLINT_PLUGIN) pero fallaba al usar. Reparado conservando lo nuevo de main: layout ancho 2 columnas, botones Terminado/Cerrar y entregar/Reabrir (nuevo POST /api/orders/{id}/reabrir)/Archivar, tema día/noche automático, nuevos tipos de pedido.
+- Usuario pidió NO correr más pruebas automáticas (consumen créditos). Usar curl/lint ligero salvo que lo pida.
+- Pendiente menor: en importaciones sin ruta conviven "Listo - Enviar a Terminado" y "Avanzar paquete"; botón Generar Recibo poco contrastado con precio 0.

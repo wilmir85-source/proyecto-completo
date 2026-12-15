@@ -342,7 +342,7 @@ async def reopen_order(order_id: str, user=Depends(STAFF)):
     order = await get_order_or_404(order_id)
     if order.get("stage") != "Entregado":
         raise HTTPException(400, "Solo se puede reabrir un pedido entregado")
-    await db.orders.update_one({"id": order_id}, {"$set": {"stage": "Ventas", "paso": 0, "progreso": 0, "updated_at": now_iso()},
+    await db.orders.update_one({"id": order_id}, {"$set": {"stage": "Ventas", "paso": 0, "progreso": 0, "import_status": None, "updated_at": now_iso()},
                                                   "$push": {"historial": log_entry(user, "🔄 Pedido reabierto: regresa a Ventas")}})
     return hide_money(enrich_order(await get_order_or_404(order_id)), user)
 

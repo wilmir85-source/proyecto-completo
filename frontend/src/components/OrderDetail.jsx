@@ -150,7 +150,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
 
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-6 items-start">
               <div className="lg:sticky lg:top-0 min-w-0">
-                <div className="rounded-2xl border border-[#c5a572]/30 bg-black/30 p-3">
+                <div className="rounded-2xl border border-[#c5a572]/30 bg-black/5 dark:bg-black/30 p-3">
                   <OrderPhotos order={order} onChange={onChange} readOnly={!canEdit} />
                 </div>
               </div>

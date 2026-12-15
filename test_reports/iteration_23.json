@@ -1,0 +1,36 @@
+{
+  "summary": "Post-merge repair verification. Backend: 21/21 pytest pass (new test_iter23_post_merge_repairs.py + iter22 regression): ORDER_TYPES restored (all 9 types create; PATCH tipo 'Diseño con molde' ok; invalid -> 400), legacy import advance (stage/progreso sync), route import /avanzar, POST /orders/{id}/reabrir (400 if not Entregado, 403 for worker, 200 -> Ventas/paso 0/progreso 0 + history entry), archive, worker PATCH to Terminado, PDF for legacy and route orders returns %PDF (no 500). Frontend (Playwright, 0 console errors throughout): REPORTED BUG FIXED - legacy import opened from /importaciones AND from Tablero: btn-advance-import refreshes without reload work-stage-select (Ventas -> Importación de máquinas), work-import-status, button label (Avanzar paquete a <next>), progress 0->17->33->50%, import-timeline ('· ahora' moves); changing work-import-status directly also refreshes. Route import via btn-work-next refreshes RouteChain, paso and 'Progreso automático' 0->17->33%. OrderDetail renders exactly ONE order-work / work-stage-select; desktop 2-column (photos left), mobile 390 single column with no horizontal overflow. Staff: btn-mark-delivered (Terminado->Entregado, dialog closes), btn-reopen-order (-> Ventas, progreso 0, history '🔄 Pedido reabierto'), btn-archive-order (removed from list, appears in /historial). Worker maria: btn-mark-finished on her assigned non-route order -> Terminado 100% + FinishOrder dialog; no archive button for worker. /moldes loads (18 molds), Escanear opens collection picker with '1 hoja' and 'Varias hojas'. New order dialog creates order (fundicion -> tipo Fabricación). Bell inbox loads, MisTrabajos overdue counter shows.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/orders/{id}/reabrir", "issue": "Reopening a legacy import (no ruta) leaves import_status='Entregada al Cliente' while stage becomes Ventas/progreso 0. Inconsistent: timeline shows delivered, btn-advance-import disappears (no next step), Importaciones card 'Ahora: Entregada al Cliente'. Reproduced via API. Suggest resetting import_status to null (or 'Lista en Taller') on reopen for legacy imports."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "OrderDetail photos panel (light theme)", "issues": ["Photos container uses bg-black/30 on the light cream theme -> looks like a greyed/disabled overlay (visible desktop and mobile)."]},
+      {"screen": "OrderDetail legacy import", "issues": ["WorkActions shows '✅ Listo - Enviar a Terminado' alongside 'Avanzar paquete a ...' - two competing forward actions on legacy imports may confuse staff."]},
+      {"screen": "OrderDetail Entregado", "issues": ["'Generar Recibo' button renders very faded/low-contrast (looks disabled) when precio is 0."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter23_post_merge_repairs.py", "/app/backend/tests/test_iter22_legacy_import_advance.py", "/app/test_reports/pytest/iter23.xml"],
+  "action_items": [
+    "Optional: on /reabrir reset import_status for legacy import orders so the package tracking restarts consistently",
+    "Optional: Moldes scan review title input (batchTitle) is captured but never used in saveBatch - either send it (e.g., as collection name/descripcion) or remove; also add data-testid to that input",
+    "Optional: lighten photos panel background in OrderDetail for light theme"
+  ],
+  "critical_code_review_comments": [
+    "Moldes.jsx: batchTitle state is edited by the user but discarded on save (dead input).",
+    "OrderWork key is `${order.id}-${order.progreso}` - remounts on every progress change; works but resets any unsaved BlurField text when progress changes concurrently.",
+    "routes_orders.py is 647 lines - close to 700 limit."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter23_post_merge_repairs.py"],
+  "success_rate": {"backend": "100% (21/21)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "Created TEST_ orders (TEST_Iter23, TEST Legacy, TEST_Legacy UI, TEST_RouteImp UI, TEST_Lifecycle UI, TEST_Worker UI, TEST_NewOrder UI, TEST_ReopenImp); all archived via DELETE /api/orders/{id} (they appear in /historial). No seed/user data modified.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use explicit BASE + path for page.goto (page.url ends with '/'). Entregado orders show in Tablero 'Entregado' column (not /historial, which lists archived). Worker maria cannot access /moldes (redirect to /). Moldes OCR scan not executed (AI); only picker verified. Email playbook: only route is password recovery in routes_auth.py (not in scope, not re-tested); EMERGENT_EMAIL_KEY is set.",
+  "rca of the issue": "Reported refresh bug root cause was the broken merge (OrderWork referenced undefined setBusy/orderRef etc., so patch threw before sending and render crashed). After E1's repair, OrderWork.patch calls onChange() which refetches, and stage/import/progress/timeline all update without reload - verified from both /importaciones and Tablero."
+}
