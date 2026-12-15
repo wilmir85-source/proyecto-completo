@@ -69,10 +69,25 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
   const base = current || last.current;
   const [live, setLive] = useState(null);
   const order = live && base && live.id === base.id && (live.updated_at || "") >= (base.updated_at || "") ? live : base;
-  const refresh = (data) => { if (data?.id) setLive(data); onChange?.(); };
+  const [busy, setBusy] = useState(false);
+
+  // ✅ FUNCIÓN REFRESH CORREGIDA: hace refetch inmediato del backend
+  const refresh = async (data) => { 
+    if (data?.id) setLive(data); 
+    onChange?.();
+    // Refetch inmediato para asegurar datos frescos
+    if (base?.id) {
+      try {
+        const r = await api.get(`/orders/${base.id}`);
+        setLive(r.data);
+      } catch (e) {
+        console.error("Error refreshing order:", e);
+      }
+    }
+  };
+
   const staff = ["admin", "ventas"].includes(user?.role);
   const canEdit = !!order && (staff || order.asignado_a === user?.id || order.stage === user?.departamento);
-  const [busy, setBusy] = useState(false);
 
   const isEntregado = order?.stage === "Entregado";
   const isTerminado = order?.stage === "Terminado";
@@ -84,7 +99,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     try {
       await api.patch(`/orders/${order.id}`, { stage: "Terminado", progreso: 100 });
       toast.success("¡Trabajo marcado como Terminado! Ventas/Admin ha sido notificado.");
-      onChange?.();
+      await refresh();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Error al marcar como terminado");
     }
@@ -98,7 +113,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     try {
       await api.patch(`/orders/${order.id}`, { stage: "Entregado" });
       toast.success("¡Pedido entregado y cerrado con éxito!");
-      onChange?.();
+      await refresh();
       onClose?.();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Error al cerrar pedido");
@@ -113,7 +128,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     try {
       await api.post(`/orders/${order.id}/reabrir`);
       toast.success("Pedido reabierto y enviado a Ventas");
-      onChange?.();
+      await refresh();
       onClose?.();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Error al reabrir");
@@ -128,7 +143,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     try {
       await api.delete(`/orders/${order.id}`);
       toast.success("Pedido archivado");
-      onChange?.();
+      await refresh();
       onClose?.();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Error al archivar");
@@ -154,7 +169,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-6 items-start">
               <div className="lg:sticky lg:top-0 min-w-0">
                 <div className="rounded-2xl border border-[#c5a572]/30 bg-black/5 dark:bg-black/30 p-3">
-                  <OrderPhotos order={order} onChange={onChange} readOnly={!canEdit} />
+                  <OrderPhotos order={order} onChange={refresh} readOnly={!canEdit} />
                 </div>
               </div>
 
@@ -222,14 +237,14 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                   )}
                 </div>
 
-                {canEdit && !isEntregado && <Section><WorkActions key={`${order.id}-${order.stage}-${order.paso}-${!!order.pausa}`} order={order} onChange={onChange} /></Section>}
+                {canEdit && !isEntregado && <Section><WorkActions key={`${order.id}-${order.stage}-${order.paso}-${!!order.pausa}`} order={order} onChange={refresh} /></Section>}
                 <Section>{canEdit
                   ? <OrderWork key={`${order.id}-${order.progreso}`} order={order} staff={staff} users={users} onChange={refresh} />
                   : <div className="text-xs text-zinc-400 bg-zinc-900/60 border border-white/5 rounded-lg p-3" data-testid="detail-readonly-hint">Solo lectura: este trabajo está en {order.stage}{order.asignado_nombre ? ` con ${order.asignado_nombre}` : ""}. Puedes actualizarlo cuando llegue a tu departamento o te lo asignen.</div>}</Section>
-                <MoneyGate><Section><OrderPayments order={order} onChange={onChange} /></Section></MoneyGate>
-                {isImportOrder(order) && <Section><ImportTimeline order={order} />{staff && <ArrivalNotice key={order.id} order={order} onChange={onChange} />}</Section>}
+                <MoneyGate><Section><OrderPayments order={order} onChange={refresh} /></Section></MoneyGate>
+                {isImportOrder(order) && <Section><ImportTimeline order={order} />{staff && <ArrivalNotice key={order.id} order={order} onChange={refresh} />}</Section>}
                 <Section><StageTimes order={order} /></Section>
-                <Section><OrderHistory order={order} onChange={onChange} readOnly={!canEdit} /></Section>
+                <Section><OrderHistory order={order} onChange={refresh} readOnly={!canEdit} /></Section>
               </div>
             </div>
           </>
