@@ -105,7 +105,7 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
     } catch (e) { toast.error(apiError(e)); }
   };
   const legacyImport = !order.ruta && order.tipo === "Importación de máquinas";
-  const importIdx = Math.max(IMPORT_STAGES.indexOf(order.import_status || IMPORT_STAGES[0]), 0);
+  const importIdx = IMPORT_STAGES.indexOf(order.import_status);
   const nextImport = staff && legacyImport ? IMPORT_STAGES[importIdx + 1] : null;
 
   return (
@@ -128,7 +128,8 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
       {legacyImport && (
         <div className="col-span-2 bg-blue-950/20 border border-blue-900/50 p-3 rounded-lg">
           <Label>Seguimiento del paquete (interno)</Label>
-          <select value={order.import_status || IMPORT_STAGES[0]} onChange={(e) => patch({ import_status: e.target.value }, `Importación: ${e.target.value}`)} className={sel} data-testid="work-import-status">
+          <select value={order.import_status || ""} onChange={(e) => patch({ import_status: e.target.value }, `Importación: ${e.target.value}`)} className={sel} data-testid="work-import-status">
+            {!order.import_status && <option value="" disabled>Sin iniciar (en Ventas)</option>}
             {IMPORT_STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
           {nextImport && (

@@ -89,3 +89,7 @@ admin, ventas (staff: see money), trabajador (no money).
 - users.push_devices (máx 10, por endpoint+vapid); push_subscription viejo se migra al suscribirse; envío paralelo a todos; 404/410 se eliminan.
 - ArrivalNotice (staff) en detalle de importación en «Lista en Taller»: WhatsApp wa.me con mensaje listo; POST /api/orders/{id}/aviso-llegada guarda aviso_llegada_at + historial; guarda teléfono si se escribe. Badge «Falta avisar al cliente» en /importaciones.
 - check_late_imports(): solo admin, 1 vez/día/pedido, al login, en /orders/overdue/check y en el cron de 8:00.
+
+## 2026-12-15 Fix importaciones sin ruta (fix-notas-v2 e43b245)
+- Pedidos tipo "Importación de máquinas" sin tipo_trabajo: cambiar import_status ahora mueve stage (Importación de máquinas / Terminado en Lista en Taller / Entregado) y progreso (17..100). Botón "Avanzar paquete a X" (btn-advance-import) en OrderWork; select muestra "Sin iniciar (en Ventas)" si no hay import_status.
+- Nota: el botón "Avanzar paquete" que vio el usuario existe en la rama vieja fix-final-v3 (otro OrderWork); main/fix-notas-v2 usan el OrderWork actual.

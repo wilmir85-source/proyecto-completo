@@ -1,0 +1,24 @@
+{
+  "summary": "Fix verified for the bug where the legacy import order detail did not refresh. Backend: 4/4 pytest. For a legacy import (tipo 'Importación de máquinas', no tipo_trabajo), PATCH import_status maps stage and progreso correctly (Comprada/Bodega/Vuelo/Aduana -> 'Importación de máquinas' at 17/33/50/67; Lista en Taller -> Terminado 100; Entregada -> Entregado 100). Each advance sends exactly ONE inbox notification to the other staff user: '📦 Importación MJ-XXXX avanzó a <step>', with the WhatsApp hint at Lista en Taller and an 'entregado' notice at the end. An explicit stage in the same PATCH is respected. The route-based import /avanzar still works. Non-import orders are unaffected. UI (admin, /importaciones -> import-card -> OrderDetail): clicking btn-advance-import 5 times WITHOUT reload updates work-import-status, work-stage-select (Ventas -> Importación de máquinas ... Terminado -> Entregado), the button label (next step; hidden at the last step), manual progress (0 -> 33 -> 50 -> 67 -> 100 -> 100) and the import-timeline '· ahora' marker each time. Changing work-import-status directly also refreshes everything (Bodega 33%, Comprada 17%). The route-based import's btn-work-next refreshes paso_actual/progress live (17/33/50) and does not show the legacy button. A non-import order's work-stage-select change to Ceras refreshes, and that order does not show the import select. No page errors.",
+  "backend_issues": {"critical": [], "minor": [
+    {"endpoint": "PATCH /api/orders/{id} (legacy import)", "issue": "No guard against moving back: setting import_status back to an earlier step on an Entregado/Terminado legacy order quietly reopens it (stage back to 'Importación de máquinas', progress drops). Route-based orders block going back; legacy orders do not. This may be intended for admin corrections."}
+  ]},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [
+    {"screen": "OrderWork legacy import", "issues": ["A new legacy order shows 'Comprada (USA)' in the select (the default) while the stage is Ventas at 0%. The first 'Avanzar' goes straight to En Bodega USA (33%), so the Comprada (17%) state is only reached by picking it in the select. This is a small inconsistency."]}
+  ]},
+  "test_report_links": ["/app/backend/tests/test_iter22_legacy_import_advance.py", "/app/test_reports/pytest/iter22.xml"],
+  "action_items": [
+    "Optional: treat a missing import_status on a legacy import as 'before Comprada', or set import_status='Comprada (USA)' when the order is created, so the first advance step is consistent",
+    "Optional: decide whether going back on an Entregado legacy import should be blocked or confirmed"
+  ],
+  "critical_code_review_comments": [
+    "routes_orders.py legacy branch is correct: label=imp makes the stage-change notification use the step name, and the second import_status notification block is skipped when the stage changed, so there are no duplicates (verified).",
+    "OrderWork IMPORT_STAGES duplicates LEGACY in ImportTimeline.jsx and LEGACY_IMPORT_STEPS in the backend. Consider exporting one shared constant from the frontend."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter22_legacy_import_advance.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created TEST Legacy/TEST Legacy2/TEST RouteImp/TEST NonImp (pytest) and TEST Legacy UI (MJ-0114)/TEST Route UI/TEST NonImp UI (UI). All were deleted by id afterwards.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The legacy import test is in test_iter22_legacy_import_advance.py; it uses ventas as the actor and checks admin's inbox, because the actor is excluded from notifications. The legacy order MJ-0105 was left untouched."
+}
