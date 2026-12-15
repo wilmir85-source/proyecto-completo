@@ -11,6 +11,7 @@ import { FinishOrderProvider } from "@/components/FinishOrderDialog";
 import { BrandMark } from "@/components/BrandMark";
 import { AppHeader } from "@/components/AppHeader";
 import { syncPush } from "@/lib/push";
+import { UpdateBanner } from "@/components/UpdateBanner";
 
 export { NAV_ITEMS } from "@/lib/nav";
 
@@ -71,6 +72,7 @@ export default function Layout() {
 
   return (
     <div className="app-shell h-[100dvh] flex overflow-hidden">
+      <UpdateBanner />
       <aside className="glass-panel hidden lg:flex flex-col fixed left-4 top-4 bottom-4 w-[17rem] rounded-[28px] p-5 z-20 overflow-y-auto scrollbar-thin" data-testid="sidebar">
         <button onClick={() => nav("/")} className="mb-8 text-left px-1" data-testid="brand-home">
           <BrandMark />

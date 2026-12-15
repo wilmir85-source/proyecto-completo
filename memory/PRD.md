@@ -98,3 +98,7 @@ admin, ventas (staff: see money), trabajador (no money).
 - La unión de main dejó OrderWork/OrderDetail/Moldes/NewOrderDialog con variables inexistentes y backend sin ORDER_TYPES / PDF roto; Vercel compilaba (DISABLE_ESLINT_PLUGIN) pero fallaba al usar. Reparado conservando lo nuevo de main: layout ancho 2 columnas, botones Terminado/Cerrar y entregar/Reabrir (nuevo POST /api/orders/{id}/reabrir)/Archivar, tema día/noche automático, nuevos tipos de pedido.
 - Usuario pidió NO correr más pruebas automáticas (consumen créditos). Usar curl/lint ligero salvo que lo pida.
 - Pendiente menor: en importaciones sin ruta conviven "Listo - Enviar a Terminado" y "Avanzar paquete"; botón Generar Recibo poco contrastado con precio 0.
+
+## 2026-12-15 Un solo botón importaciones + aviso de versión nueva
+- WorkActions oculta "Listo - Enviar a…" en importaciones sin ruta (queda "Avanzar paquete a…" de OrderWork); en importaciones con ruta el botón dice "📦 Avanzar paquete a…".
+- UpdateBanner (Layout): compara main.js cargado con /asset-manifest.json cada 5 min y al volver a la app; botón "Hay una versión nueva, toca para actualizar" recarga. Solo funciona en builds (no en dev).

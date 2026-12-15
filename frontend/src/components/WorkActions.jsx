@@ -50,6 +50,8 @@ export const WorkActions = ({ order, onChange }) => {
   const idx = order.paso ?? 0;
   const paused = !!order.pausa;
   const closed = ["Terminado", "Entregado"].includes(order.stage);
+  const isImport = order.tipo_trabajo === "importacion" || order.tipo === "Importación de máquinas";
+  const legacyImport = !routed && isImport;
   const legacyDefault = STAGES[STAGES.indexOf(order.stage) + 1] !== "Entregado" ? STAGES[STAGES.indexOf(order.stage) + 1] || "Terminado" : "Terminado";
   const [legacyNext, setLegacyNext] = useState(legacyDefault);
   const [modal, setModal] = useState(null);
@@ -77,12 +79,12 @@ export const WorkActions = ({ order, onChange }) => {
           <div className="text-xs text-amber-300/80 mt-1">Por {order.pausa.usuario}</div>
         </div>
       )}
-      {!closed && !paused && next && (
+      {!closed && !paused && next && !legacyImport && (
         <>
           {!routed && <LegacyNext order={order} value={legacyNext} onChange={setLegacyNext} />}
           <button onClick={() => call("avanzar", routed ? {} : { destino: next }, `Enviado a ${next}`)} data-testid="btn-work-next"
             className={`${btn} bg-gradient-to-r from-emerald-600 to-emerald-500 text-white shadow-lg shadow-emerald-900/30`}>
-            ✅ Listo - Enviar a {next}
+            {isImport ? `📦 Avanzar paquete a ${next}` : `✅ Listo - Enviar a ${next}`}
           </button>
         </>
       )}
