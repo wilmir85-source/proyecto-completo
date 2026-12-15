@@ -66,7 +66,10 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
   const { user } = useAuth();
   const last = useRef(null);
   if (current) last.current = current;
-  const order = current || last.current;
+  const base = current || last.current;
+  const [live, setLive] = useState(null);
+  const order = live && base && live.id === base.id && (live.updated_at || "") >= (base.updated_at || "") ? live : base;
+  const refresh = (data) => { if (data?.id) setLive(data); onChange?.(); };
   const staff = ["admin", "ventas"].includes(user?.role);
   const canEdit = !!order && (staff || order.asignado_a === user?.id || order.stage === user?.departamento);
   const [busy, setBusy] = useState(false);
@@ -221,7 +224,7 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
 
                 {canEdit && !isEntregado && <Section><WorkActions key={`${order.id}-${order.stage}-${order.paso}-${!!order.pausa}`} order={order} onChange={onChange} /></Section>}
                 <Section>{canEdit
-                  ? <OrderWork key={`${order.id}-${order.progreso}`} order={order} staff={staff} users={users} onChange={onChange} />
+                  ? <OrderWork key={`${order.id}-${order.progreso}`} order={order} staff={staff} users={users} onChange={refresh} />
                   : <div className="text-xs text-zinc-400 bg-zinc-900/60 border border-white/5 rounded-lg p-3" data-testid="detail-readonly-hint">Solo lectura: este trabajo está en {order.stage}{order.asignado_nombre ? ` con ${order.asignado_nombre}` : ""}. Puedes actualizarlo cuando llegue a tu departamento o te lo asignen.</div>}</Section>
                 <MoneyGate><Section><OrderPayments order={order} onChange={onChange} /></Section></MoneyGate>
                 {isImportOrder(order) && <Section><ImportTimeline order={order} />{staff && <ArrivalNotice key={order.id} order={order} onChange={onChange} />}</Section>}

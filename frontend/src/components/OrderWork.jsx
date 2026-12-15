@@ -101,7 +101,7 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
       const { data } = await api.patch(`/orders/${order.id}`, body);
       toast.success(msg);
       if (body.stage === "Terminado") notifyFinished(data);
-      onChange();
+      onChange(data);
     } catch (e) { toast.error(apiError(e)); }
   };
   const legacyImport = !order.ruta && order.tipo === "Importación de máquinas";
