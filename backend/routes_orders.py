@@ -24,6 +24,8 @@ def is_import(o: dict) -> bool:
 
 SUBTIPOS_DISENO_VALIDOS = ["solo_cera", "con_molde", "resina_estandar", "resina_castable"]
 
+SUBTIPOS_DISENO_VALIDOS = ["solo_cera", "con_molde", "resina_estandar", "resina_castable"]
+
 
 class OrderIn(BaseModel):
     cliente: str

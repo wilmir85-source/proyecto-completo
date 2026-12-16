@@ -173,7 +173,6 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
 
     # --- SECCIÓN FINANCIERA (Solo para Admin y Ventas) ---
     if is_staff:
-        total = float(o.get("precio") or 0)
         abonado = o.get("abonado", 0)
         saldo = o.get("saldo", 0)
         

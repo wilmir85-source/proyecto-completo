@@ -101,7 +101,7 @@ export default function Moldes() {
           allExtractedMolds = [...allExtractedMolds, ...r.data.moldes];
           if (!mainTitle && r.data.titulo) mainTitle = r.data.titulo;
         } else {
-          toast.warning(`No se detectaron moldes en la foto ${i + 1}. Puedes agregarlos a mano.`);
+          toast.warning(`No se detectaron moldes en la foto ${i + 1}.`);
         }
       } catch (error) {
         toast.error(`Error al leer la foto ${i + 1}`);
@@ -124,9 +124,6 @@ export default function Moldes() {
     if (singleFileRef.current) singleFileRef.current.value = "";
     if (multipleFileRef.current) multipleFileRef.current.value = "";
   };
-
-  const handleSingleFile = (e) => processFiles(Array.from(e.target.files));
-  const handleMultipleFiles = (e) => processFiles(Array.from(e.target.files));
 
   const saveBatch = async () => {
     setSaving(true);
