@@ -44,6 +44,7 @@ import Solicitudes from "@/pages/Solicitudes";
 import ProformaImportacion from "@/pages/ProformaImportacion";
 import Recibos from "@/pages/Recibos";
 import Requisiciones from "@/pages/Requisiciones";
+import ProformaImportacion from "@/pages/ProformaImportacion";  // ← NUEVO: Proformas
 import { Loader2 } from "lucide-react";
 
 const ADMIN_VENTAS = ["admin", "ventas"];

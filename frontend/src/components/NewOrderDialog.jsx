@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, Image as ImageIcon, Camera, X } from "lucide-react";
+import { Plus, Image as ImageIcon, Camera, X, Route, AlertCircle } from "lucide-react";
 import { uploadOrderPhotos } from "@/components/OrderPhotos";
 import { RouteChain } from "@/components/RouteChain";
 import { ResinTag } from "@/components/ResinTag";
@@ -87,6 +87,26 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
     const c = clients.find((x) => x.nombre.toLowerCase() === name.toLowerCase());
     setForm((f) => ({ ...f, cliente: name, telefono_cliente: c?.telefono || f.telefono_cliente, correo_cliente: c?.email || f.correo_cliente }));
   };
+
+  // ✅ Calcular ruta en vivo
+  const rutaPreview = useMemo(() => {
+    return buildRoute(form.tipo, form.es_castable, form.sub_tipo_3d || undefined);
+  }, [form.tipo, form.es_castable, form.sub_tipo_3d]);
+
+  // ✅ Determinar si debe mostrar campos de joyería
+  const mostrarCamposJoyeria = useMemo(() => {
+    if (form.tipo === "Fabricación") return true;
+    if (form.tipo === "Diseño con molde") {
+      return SUBTIPOS_JOYERIA.includes(form.sub_tipo_3d);
+    }
+    return false;
+  }, [form.tipo, form.sub_tipo_3d]);
+
+  // ✅ Determinar si debe mostrar selector de subtipo
+  const mostrarSubtipo = form.tipo === "Diseño con molde";
+
+  // ✅ Validación: si es "Diseño con molde", sub_tipo_3d es obligatorio
+  const subtipoRequerido = mostrarSubtipo && !form.sub_tipo_3d;
 
   const create = async () => {
     if (!form.cliente || !form.descripcion) return toast.error("Completa cliente y descripción");
