@@ -61,7 +61,18 @@ GRABADO_TYPES = ceras, vulcanizado, diseno_3d_solo_cera, diseno_3d_molde_cera, d
 - index.css: .card-hover, .btn-press, .animate-zoom-in, .nav-active-dot
 - Tablero: columnas dinámicas, chips solo etapas con pedidos
 
-### PARTE 3 — Dashboard + OrderDetail + Import Fix (Diciembre 2026)
+### PARTE 4 — Permisos y botones de avance (Diciembre 2026)
+- Botón maestro "🔒 Cerrar orden y entregar al cliente":
+  - Admin/ventas lo ven en TODAS las etapas (no solo Terminado)
+  - Backend: removida restricción Terminado→Entregado para staff; solo permanece el check de rol
+  - Frontend: condición cambiada de `staff && isTerminado` a `staff && !isEntregado`
+- Botones de avance WorkActions con labels específicos por paso:
+  - STEP_LABEL mapping: Impresión→"✅ Iniciar impresión 3D", Casting→"🔥 Enviar a Casting", Terminado→"✅ Listo — Entregar a Admin/Ventas", etc.
+  - Import: "🛒 Comprada en USA", "✈️ En Vuelo a Guatemala", etc.
+- Trabajadores ya no ven dropdown de etapa en OrderWork (solo display readonly)
+  - Staff sí ve el dropdown para cambio manual
+- Trabajadores NO ven "Cerrar orden", "Cancelar/Eliminar" (solo admin/ventas)
+- notify_order ya cubre: staff (siempre), siguiente depto, trabajador asignado
 - Dashboard completamente renovado:
   - Stats cards = BOTONES FILTRO (no links), activan filtro en lista de abajo
   - "FILTRANDO" badge + "Ver todos ×" para limpiar filtro
