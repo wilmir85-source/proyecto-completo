@@ -109,7 +109,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
       const match = clients.find((x) => x.nombre.toLowerCase() === form.cliente.trim().toLowerCase());
       const { data } = await api.post("/orders", {
         cliente: form.cliente.trim(), descripcion: form.descripcion.trim(), telefono_cliente: form.telefono_cliente, notas: form.notas,
-        tipo_trabajo: form.tipo_trabajo, tipo: type?.categoria || "Fabricación", stage: "Ventas",
+        tipo_trabajo: form.tipo_trabajo, tipo: type?.categoria || (form.tipo_trabajo === "importacion" ? "Importación de máquinas" : "Fabricación"), stage: "Ventas",
         metal: form.metal, piedra: form.piedra, peso_metal: num(form.peso_metal), cantidad_piedras: num(form.cantidad_piedras, true),
         correo_cliente: opt(form.correo_cliente), medida_talla: opt(form.medida_talla), grabado: opt(form.grabado),
         metodo_pago_anticipo: anticipo > 0 ? opt(form.metodo_pago_anticipo) : null, precio, anticipo,

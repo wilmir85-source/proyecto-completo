@@ -1,7 +1,7 @@
 import { parseNotes, CLIENT_SPEC_FIELDS } from "@/lib/orderNotes";
 
 // Fixed light colours on purpose: must stay readable in both day and night themes.
-export const ClientSpecs = ({ order }) => {
+export const ClientSpecs = ({ order, suppressFreeNotes = false }) => {
   const { fields, free } = parseNotes(order.notas);
   const rows = [...CLIENT_SPEC_FIELDS.filter(([k]) => order[k] !== undefined && order[k] !== null && order[k] !== "").map(([k, l]) => [l, String(order[k])]), ...fields];
   return (
@@ -15,7 +15,7 @@ export const ClientSpecs = ({ order }) => {
           ))}
         </dl>
       )}
-      {free && (
+      {free && !suppressFreeNotes && (
         <div className="mt-4 rounded-lg bg-white border-2 border-[#C0392B]/40 p-3" data-testid="client-specs-notes">
           <div className="text-xs font-bold uppercase tracking-widest text-[#922B21] mb-1">Notas</div>
           <p className="text-[16px] leading-[1.6] whitespace-pre-line break-words">{free}</p>

@@ -22,11 +22,12 @@ import { ReceiptGenerator } from "@/components/ReceiptGenerator";
 import { DueBadge, StageBadge } from "@/components/Badges";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { Trash2, CheckCircle2, RotateCcw, ShieldCheck, Loader2, PackageCheck } from "lucide-react";
+import { Trash2, CheckCircle2, RotateCcw, ShieldCheck, Loader2, PackageCheck, Phone, Mail } from "lucide-react";
+import { parseNotes } from "@/lib/orderNotes";
 
 const Section = ({ children }) => <div className="border-t border-[#c5a572]/20 pt-4 mt-2">{children}</div>;
 
-const SPEC_FIELDS = [["correo_cliente", "Correo del cliente"]];
+const SPEC_FIELDS = [];
 
 const Specs = ({ order, staff }) => {
   const rows = SPEC_FIELDS.filter(([k]) => order[k] !== undefined && order[k] !== null && order[k] !== "");
@@ -165,9 +166,27 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
               <DialogTitle className="font-display text-2xl text-gold-gradient pr-8 break-words">{order.cliente}</DialogTitle>
             </DialogHeader>
 
-            <div className="inline-block max-w-full break-all text-xs font-mono font-bold text-[#c5a572] bg-[#c5a572]/10 px-2 py-0.5 rounded border border-[#c5a572]/30 mb-3 mt-1 tracking-widest" data-testid="detail-folio">
+            <div className="inline-block max-w-full break-all text-xs font-mono font-bold text-[#c5a572] bg-[#c5a572]/10 px-2 py-0.5 rounded border border-[#c5a572]/30 mb-2 mt-1 tracking-widest" data-testid="detail-folio">
               FOLIO: {order.folio || "S/N"}
             </div>
+
+            {/* Contact info row — telefono + correo visible arriba */}
+            {(order.telefono_cliente || order.correo_cliente) && (
+              <div className="flex flex-wrap gap-4 mb-3 text-sm" data-testid="detail-contact">
+                {order.telefono_cliente && (
+                  <span className="flex items-center gap-2 bg-white/5 dark:bg-black/20 border border-white/5 rounded-xl px-3 py-2">
+                    <Phone className="w-4 h-4 text-zinc-400 shrink-0" />
+                    <span className="text-zinc-200 font-medium">{order.telefono_cliente}</span>
+                  </span>
+                )}
+                {order.correo_cliente && (
+                  <span className="flex items-center gap-2 bg-white/5 dark:bg-black/20 border border-white/5 rounded-xl px-3 py-2">
+                    <Mail className="w-4 h-4 text-zinc-400 shrink-0" />
+                    <span className="text-zinc-300">{order.correo_cliente}</span>
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-6 items-start">
               <div className="lg:sticky lg:top-0 min-w-0">
@@ -189,7 +208,18 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                     {order.notas_grabado && <div className="text-sm text-red-300 mt-1 whitespace-pre-line">{order.notas_grabado}</div>}
                   </div>
                 )}
-                <ClientSpecs order={order} />
+
+                {/* Notas del pedido — bloque prominente */}
+                {parseNotes(order.notas).free && (
+                  <div className="rounded-xl bg-amber-500/10 border-l-4 border-amber-500/60 px-4 py-4" data-testid="detail-notes-block">
+                    <div className="text-xs font-bold uppercase tracking-widest text-amber-400 mb-2">Notas del pedido</div>
+                    <p className="text-base text-stone-900 dark:text-amber-100 whitespace-pre-line leading-relaxed break-words">
+                      {parseNotes(order.notas).free}
+                    </p>
+                  </div>
+                )}
+
+                <ClientSpecs order={order} suppressFreeNotes />
                 <RouteBlock order={order} />
                 <Specs order={order} staff={staff} />
                 {order.molde_id && <OrderMoldCard moldId={order.molde_id} />}
@@ -202,7 +232,6 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                 )}
 
                 <div className="text-xs text-zinc-400 flex flex-wrap gap-x-6 gap-y-2 bg-black/20 p-3 rounded-lg">
-                  {order.telefono_cliente && <span>Teléfono: <span className="text-zinc-200">{order.telefono_cliente}</span></span>}
                   <MoneyGate><span>Precio: <span className="text-gold-gradient font-bold text-sm">{money(order.precio)}</span></span></MoneyGate>
                   {order.creado_por && <span>Creado por: <span className="text-zinc-200">{order.creado_por}</span></span>}
                 </div>

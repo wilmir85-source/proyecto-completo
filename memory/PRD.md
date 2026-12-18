@@ -61,6 +61,22 @@ GRABADO_TYPES = ceras, vulcanizado, diseno_3d_solo_cera, diseno_3d_molde_cera, d
 - index.css: .card-hover, .btn-press, .animate-zoom-in, .nav-active-dot
 - Tablero: columnas dinámicas, chips solo etapas con pedidos
 
+### PARTE 3 — Dashboard + OrderDetail + Import Fix (Diciembre 2026)
+- Dashboard completamente renovado:
+  - Stats cards = BOTONES FILTRO (no links), activan filtro en lista de abajo
+  - "FILTRANDO" badge + "Ver todos ×" para limpiar filtro
+  - Lista "Pedidos en proceso" muestra todos los pedidos activos filtrable
+  - Cada fila: folio dorado, punto grabado rojo, cliente, descripción, badge etapa, estado vencimiento
+  - Sorted: atrasados primero → por_vencer → al_día → sin_fecha
+  - Secciones admin-only (AttentionList, StuckBoard, DashboardCharts) solo para admin/ventas
+- OrderDetail mejorado:
+  - Teléfono y correo visibles prominentemente ANTES del grid (con íconos Phone/Mail)
+  - Bloque "Notas del pedido" con fondo amber y borde izquierdo, antes de ClientSpecs
+  - ClientSpecs.jsx: prop suppressFreeNotes=true evita duplicar notas libres
+  - SPEC_FIELDS sin correo (ya en contact row)
+- NewOrderDialog FIX 2:
+  - tipo fallback: si type?.categoria null y tipo_trabajo="importacion", usa "Importación de máquinas"
+
 ### Tipos de trabajo y grabado
 - 12 tipos en WORK_ROUTES incluyendo "fabricacion" (molde existente)
 - Alerta roja grabado en OrderDetail, PDF, NewOrderDialog
