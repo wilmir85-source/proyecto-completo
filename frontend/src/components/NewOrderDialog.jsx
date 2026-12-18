@@ -110,7 +110,6 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
       const { data } = await api.post("/orders", {
         cliente: form.cliente.trim(), descripcion: form.descripcion.trim(), telefono_cliente: form.telefono_cliente, notas: form.notas,
         tipo_trabajo: form.tipo_trabajo, tipo: type?.categoria || "Fabricación", stage: "Ventas",
-        ...(type?.grabado && form.requiere_grabado ? { requiere_grabado: true, notas_grabado: opt(form.notas_grabado) } : {}),
         metal: form.metal, piedra: form.piedra, peso_metal: num(form.peso_metal), cantidad_piedras: num(form.cantidad_piedras, true),
         correo_cliente: opt(form.correo_cliente), medida_talla: opt(form.medida_talla), grabado: opt(form.grabado),
         metodo_pago_anticipo: anticipo > 0 ? opt(form.metodo_pago_anticipo) : null, precio, anticipo,
@@ -180,19 +179,6 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
               </select>
             )}
             <RoutePreview type={type} />
-            {type?.grabado && (
-              <div className="space-y-2 rounded-xl border border-red-500/40 bg-red-500/5 p-3" data-testid="grabado-fields">
-                <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-zinc-200">
-                  <input type="checkbox" checked={form.requiere_grabado} onChange={(e) => setForm((f) => ({ ...f, requiere_grabado: e.target.checked }))}
-                    className="w-5 h-5 accent-red-500" data-testid="checkbox-requiere-grabado" />
-                  Requiere grabado láser
-                </label>
-                {form.requiere_grabado && (
-                  <Textarea placeholder="Qué se graba y dónde · ej. nombre por dentro del aro" value={form.notas_grabado} onChange={set("notas_grabado")}
-                    className={inp} data-testid="input-notas-grabado" />
-                )}
-              </div>
-            )}
             {form.tipo_trabajo === "importacion" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-blue-950/20 border border-blue-900/50 rounded-xl p-3" data-testid="import-fields">
                 <div className="sm:col-span-2 text-xs uppercase tracking-[0.2em] text-[#c5a572]">📦 Datos de la importación</div>
