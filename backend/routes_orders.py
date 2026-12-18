@@ -207,8 +207,7 @@ async def op_update_order(order_id: str, update: dict, user, label: str = None) 
         if new_stage and new_stage != order.get("stage"):
             if new_stage == "Entregado" and not is_staff(user):
                 raise HTTPException(403, "Solo administración o ventas pueden cerrar el pedido al cliente")
-            if new_stage == "Entregado" and order.get("stage") != "Terminado":
-                raise HTTPException(400, "Solo se puede entregar al cliente un pedido Terminado")
+            # ✅ Staff can close at ANY stage (removed Terminado requirement)
             etapas = [step_stage(s) for s in steps]
             if new_stage not in etapas:
                 raise HTTPException(400, f"{new_stage} no es parte de la ruta de este pedido")

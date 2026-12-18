@@ -163,10 +163,20 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         </div>
       )}
       <div className="col-span-2">
-        <Label>Etapa actual {order.ruta && "(solo hacia adelante)"}</Label>
-        <select value={order.stage} onChange={(e) => patch({ stage: e.target.value }, `Movido a ${e.target.value}`)} className={sel} data-testid="work-stage-select">
-          {routeStageOptions(order, staff).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-        </select>
+        {staff ? (
+          <>
+            <Label>Etapa actual {order.ruta && "(solo hacia adelante)"}</Label>
+            <select value={order.stage} onChange={(e) => patch({ stage: e.target.value }, `Movido a ${e.target.value}`)} className={sel} data-testid="work-stage-select">
+              {routeStageOptions(order, staff).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            </select>
+          </>
+        ) : (
+          <div className="flex items-center gap-2 bg-zinc-900/60 border border-zinc-800 rounded-xl px-4 py-3" data-testid="work-stage-readonly">
+            <span className="text-xs uppercase tracking-widest text-zinc-500">Etapa actual:</span>
+            <span className="text-sm font-semibold text-zinc-200">{order.stage}</span>
+            {order.ruta && <span className="text-xs text-zinc-500 ml-auto">{order.paso_actual} → {order.siguiente_paso || "Terminado"}</span>}
+          </div>
+        )}
       </div>
 
       {(order.proveedor || order.costo_estimado != null || order.fecha_llegada_estimada) && (

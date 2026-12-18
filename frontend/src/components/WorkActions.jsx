@@ -9,6 +9,33 @@ import { Textarea } from "@/components/ui/textarea";
 const btn = "w-full min-h-[52px] rounded-xl text-sm font-semibold px-4 transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed";
 const sel = "w-full h-12 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm text-zinc-200";
 
+// Step-specific action labels — make it clear what the button does
+const STEP_LABEL = {
+  "Impresión": "✅ Iniciar impresión 3D",
+  "Impreso": "✅ Impresión terminada",
+  "STL Terminado": "✅ STL Terminado",
+  "Ceras e Inyección": "📤 Enviar a Ceras e Inyección",
+  "Ceras": "✅ Inyectado / Listo",
+  "Inyección": "📤 Enviar a Inyección",
+  "Vulcanizado": "✅ Vulcanizado listo",
+  "Casting": "🔥 Enviar a Casting / Fundición",
+  "Limado y Terminado": "🧹 Listo — Enviar a Limado",
+  "Fabricación": "⚒️ Enviado a Fabricación",
+  "Reparación": "🔧 Iniciar reparación",
+  "Reparaciones": "✅ Reparación terminada",
+  "Grabado Láser": "🔤 Enviar a Grabado Láser",
+  "Terminado": "✅ Listo — Entregar a Admin/Ventas",
+  "Entregado": "🎉 Entregado al cliente",
+  // Import steps
+  "Comprada (USA)": "🛒 Comprada en USA",
+  "En Bodega USA": "📦 En Bodega USA",
+  "En Vuelo a GT": "✈️ En Vuelo a Guatemala",
+  "En Aduana (GT)": "🛃 En Aduana (GT)",
+  "Lista en Taller": "🏭 Lista en Taller",
+};
+
+const advanceLabel = (step, isImport) => STEP_LABEL[step] || (isImport ? `📦 Avanzar a ${step}` : `✅ Listo — Enviar a ${step}`);
+
 const ReasonDialog = ({ open, onClose, title, reasons, confirmLabel, confirmCls, onConfirm, children, testid, onMotivoChange }) => {
   const [motivo, setMotivoRaw] = useState("");
   const setMotivo = (m) => { setMotivoRaw(m); onMotivoChange?.(m); };
@@ -84,7 +111,7 @@ export const WorkActions = ({ order, onChange }) => {
           {!routed && <LegacyNext order={order} value={legacyNext} onChange={setLegacyNext} />}
           <button onClick={() => call("avanzar", routed ? {} : { destino: next }, `Enviado a ${next}`)} data-testid="btn-work-next"
             className={`${btn} bg-gradient-to-r from-emerald-600 to-emerald-500 text-white shadow-lg shadow-emerald-900/30`}>
-            {isImport ? `📦 Avanzar paquete a ${next}` : `✅ Listo - Enviar a ${next}`}
+            {advanceLabel(next, isImport)}
           </button>
         </>
       )}

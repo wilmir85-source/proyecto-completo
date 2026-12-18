@@ -248,9 +248,9 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                       {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <PackageCheck className="w-5 h-5" />} Marcar mi trabajo como Terminado
                     </button>
                   )}
-                  {staff && isTerminado && (
+                  {staff && !isEntregado && (
                     <button onClick={cerrarYEntregar} disabled={busy} data-testid="btn-mark-delivered" className={`${btn} bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/40`}>
-                      {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5" />} Cerrar orden y entregar al cliente
+                      {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5" />} 🔒 Cerrar orden y entregar al cliente
                     </button>
                   )}
                   {staff && isEntregado && (
