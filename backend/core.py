@@ -150,11 +150,12 @@ WORK_ROUTES = {
     "importacion": ("Importación de máquinas", ["Ventas", "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregado"]),
     "vulcanizado": ("Vulcanizado", ["Ventas", "Vulcanizado", "Ceras e Inyección", "Terminado", "Entregado"]),
     "grabado_laser": ("Grabado láser", ["Ventas", "Grabado Láser", "Terminado", "Entregado"]),
+    "fabricacion": ("Fabricación (molde existente)", ["Ventas", "Ceras e Inyección", "Casting", "Limado y Terminado", "Terminado", "Entregado"]),
 }
 WORK_CATEGORY = {"diseno_3d_stl": "STL", "diseno_3d_solo_cera": "Diseño solo cera", "diseno_3d_molde_cera": "Diseño con molde",
                  "diseno_3d_resina_casteable": "Diseño", "diseno_3d_resina_estandar": "Diseño", "diseno_3d_personalizado": "Fabricación",
                  "ceras": "Fabricación", "reparacion": "Reparación", "importacion": "Importación de máquinas", "vulcanizado": "Fabricación",
-                 "grabado_laser": "Grabado"}
+                 "grabado_laser": "Grabado", "fabricacion": "Fabricación"}
 GRABADO_TYPES = {"ceras", "vulcanizado", "diseno_3d_solo_cera", "diseno_3d_molde_cera", "diseno_3d_personalizado"}
 # Rutas anteriores: solo para pedidos viejos que no se pudieron migrar ("ruta manual"); no se ofrecen al crear.
 LEGACY_ROUTES = {

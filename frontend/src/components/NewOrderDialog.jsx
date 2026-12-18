@@ -214,6 +214,20 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
                 <div className="text-xs text-zinc-400 self-end pb-2">La máquina se describe arriba en «Descripción».</div>
               </div>
             )}
+            {form.tipo_trabajo === "fabricacion" && (
+              <div className="bg-amber-500/10 border-2 border-amber-500/60 rounded-xl p-4" data-testid="fabricacion-notas-section">
+                <div className="text-xs uppercase tracking-[0.2em] text-amber-500 mb-2">Especificaciones de producción</div>
+                <Textarea
+                  placeholder="Especificar cantidad y estilo de cada pieza (ej: 3 anillos estilo A, 2 anillos estilo B)"
+                  rows={4}
+                  value={form.notas}
+                  onChange={set("notas")}
+                  className="bg-zinc-900/60 border-amber-600/40 focus:border-amber-500/70 text-amber-100 placeholder:text-amber-700/60 text-base leading-relaxed"
+                  data-testid="input-fabricacion-notas"
+                />
+                <p className="text-xs text-amber-600/80 mt-2">Este texto aparecerá en grande en el panel del trabajador de Ceras e Inyección.</p>
+              </div>
+            )}
           </Group>
 
           <Group title="Precios">
@@ -236,7 +250,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
                 <UserSelect users={users} value={form.asignado_a} onChange={set("asignado_a")} testid="select-order-asignado" />
               </Field>
             </div>
-            <Textarea placeholder="Notas internas (opcional)" rows={2} value={form.notas} onChange={set("notas")} className={inp} data-testid="input-order-notas" />
+            <Textarea placeholder="Notas internas (opcional)" rows={2} value={form.notas} onChange={set("notas")} className={inp} data-testid="input-order-notas" style={form.tipo_trabajo === "fabricacion" ? {display:"none"} : {}} />
           </Group>
 
           <Group title={`Fotos ${photos.length ? `(${photos.length})` : ""}`}>
