@@ -115,7 +115,10 @@ export default function Tablero() {
   const [dragging, setDragging] = useState(null);
   const [filterMode, setFilterMode] = useState("all");
   const [activeStage, setActiveStage] = useState("Ventas");
-  const [hideEmpty, setHideEmpty] = useState(() => localStorage.getItem("pedidos_hide_empty") === "1");
+  const [hideEmpty, setHideEmpty] = useState(() => {
+    const v = localStorage.getItem("pedidos_hide_empty");
+    return v === null ? true : v === "1";
+  });
   const toggleHideEmpty = () => setHideEmpty((v) => { localStorage.setItem("pedidos_hide_empty", v ? "0" : "1"); return !v; });
 
   const kanbanRef = useRef(null);

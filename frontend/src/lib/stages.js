@@ -116,7 +116,9 @@ export const WORK_TYPES = [
   { code: "importacion", label: "Importación de máquinas", steps: ["Ventas", "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"] },
 ];
 
+export const IMPORT_STAGES = ["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"];
 const IMPORT_STEPS = ["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)"];
+export const WORK_STAGES = STAGES.filter((s) => !IMPORT_STAGES.includes(s));
 export const stepStage = (s) => (IMPORT_STEPS.includes(s) ? "Importación de máquinas" : s === "Lista en Taller" ? "Terminado" : s);
 export const buildRoute = (code) => WORK_TYPES.find((w) => w.code === code)?.steps || null;
 export const getOrderRoute = (order) => order?.ruta || buildRoute(order?.tipo_trabajo);

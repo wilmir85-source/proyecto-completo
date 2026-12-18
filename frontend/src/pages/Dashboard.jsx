@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { ShoppingBag, AlertTriangle, Clock, Hammer, ListChecks, ArrowRight, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import { STAGES, STAGE_STYLES } from "@/lib/stages";
+import { STAGES, WORK_STAGES, IMPORT_STAGES, STAGE_STYLES } from "@/lib/stages";
 import { AttentionList } from "@/components/AttentionList";
 import { DashboardCharts } from "@/components/DashboardCharts";
 import { StuckBoard } from "@/components/StageTimes";
@@ -67,12 +67,26 @@ export default function Dashboard() {
         <section className="lg:col-span-2 card-glass p-5 md:p-7">
           <SectionHead kicker="Así va el taller" title="Pedidos por etapa" to="/pedidos" linkLabel="Ver tablero" testid="link-kanban" />
           <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-3">
-            {STAGES.map((s) => (
+            {WORK_STAGES.map((s) => (
               <Link key={s} to={`/pedidos?stage=${s}`} className={`rounded-2xl border p-4 min-h-[96px] hover:-translate-y-0.5 hover:shadow-lg transition-all ${stageColors[s]}`} data-testid={`stage-count-${s}`}>
                 <div className="text-xs uppercase tracking-wider font-semibold opacity-90 leading-tight">{s}</div>
                 <div className="font-display text-4xl mt-2">{stats?.pedidos_por_etapa?.[s] ?? 0}</div>
               </Link>
             ))}
+          </div>
+          <div className="mt-5 pt-4 border-t border-white/10">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs uppercase tracking-wider font-semibold text-zinc-400">Importaciones (USA → GT)</span>
+              <Link to="/pedidos?stage=Comprada%20(USA)" className="text-xs text-[#c5a572] hover:underline">Ver importaciones</Link>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
+              {IMPORT_STAGES.map((s) => (
+                <Link key={s} to={`/pedidos?stage=${encodeURIComponent(s)}`} className={`rounded-xl border p-3 hover:opacity-90 transition-all ${stageColors[s] || "border-white/10 bg-zinc-900/60"}`} data-testid={`stage-count-${s}`}>
+                  <div className="text-[11px] uppercase tracking-wider font-semibold opacity-90 leading-tight">{s}</div>
+                  <div className="font-display text-2xl mt-1">{stats?.pedidos_por_etapa?.[s] ?? 0}</div>
+                </Link>
+              ))}
+            </div>
           </div>
         </section>
 
