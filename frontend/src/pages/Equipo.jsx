@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { DEPARTMENTS, ROLE_LABELS, apiError } from "@/lib/stages";
 import { SimpleSelect } from "@/components/Selects";
 import { Avatar } from "@/components/Badges";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, KeyRound, X } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const ROLE_OPTS = Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }));
 
@@ -73,6 +74,8 @@ const DeptMultiSelect = ({ value, onChange, testid }) => {
 export default function Equipo() {
   const { user: me } = useAuth();
   const { users, reload } = useUsers();
+  const [resetModal, setResetModal] = useState(null); // { name, tempPassword }
+  const [resetting, setResetting] = useState(null);
 
   const update = async (id, body) => {
     try {
@@ -82,6 +85,18 @@ export default function Equipo() {
     } catch (e) { toast.error(apiError(e)); }
   };
 
+  const resetPassword = async (u) => {
+    if (!window.confirm(`¿Resetear la contraseña de ${u.name}? Se generará una contraseña temporal.`)) return;
+    setResetting(u.id);
+    try {
+      const { data } = await api.post(`/users/${u.id}/reset-password`);
+      setResetModal({ name: u.name, tempPassword: data.temp_password });
+    } catch (e) {
+      toast.error(apiError(e, "Error al resetear contraseña"));
+    }
+    setResetting(null);
+  };
+
   return (
     <div className="p-5 md:p-12 max-w-5xl">
       <header className="mb-8">
@@ -89,6 +104,23 @@ export default function Equipo() {
         <h1 className="font-display text-4xl font-light">Mi equipo</h1>
         <p className="text-base text-zinc-300 mt-2">Cada persona crea su cuenta desde la página de registro. Aquí eliges qué puede hacer y en qué área trabaja.</p>
       </header>
+
+      {/* Modal contraseña temporal */}
+      <Dialog open={!!resetModal} onOpenChange={(o) => !o && setResetModal(null)}>
+        <DialogContent className="z-[110] w-[calc(100vw-1.5rem)] max-w-sm bg-zinc-950 border-zinc-800 rounded-2xl" data-testid="reset-password-modal">
+          <DialogHeader><DialogTitle className="font-display text-2xl">Contraseña temporal</DialogTitle></DialogHeader>
+          <p className="text-sm text-zinc-300">Dale esta contraseña a <b>{resetModal?.name}</b>. Deben cambiarla después de ingresar.</p>
+          <div className="font-mono text-2xl tracking-widest text-center bg-zinc-900 border border-zinc-700 rounded-xl py-4 select-all text-amber-400" data-testid="temp-password-display">
+            {resetModal?.tempPassword}
+          </div>
+          <button onClick={() => { navigator.clipboard?.writeText(resetModal?.tempPassword); toast.success("Contraseña copiada"); }}
+            className="w-full min-h-[44px] rounded-xl bg-amber-600 hover:bg-amber-500 text-black font-semibold transition-colors" data-testid="btn-copy-temp-password">
+            Copiar contraseña
+          </button>
+          <button onClick={() => setResetModal(null)} className="w-full min-h-[44px] text-sm text-zinc-400">Listo</button>
+        </DialogContent>
+      </Dialog>
+
       <div className="overflow-x-auto touch-pan-x touch-pan-y scrollbar-thin scrollbar-visible pb-3 -mx-1 px-1" data-testid="team-scroll">
       <div className="space-y-4 md:min-w-[920px]" data-testid="team-list">
         {users.map((u) => (
@@ -109,7 +141,7 @@ export default function Equipo() {
             </div>
 
             {/* Selector Múltiple de Departamentos */}
-            <div className="md:col-span-5">
+            <div className="md:col-span-4">
               <DeptMultiSelect 
                 value={u.departamento} 
                 onChange={(newDeptos) => update(u.id, { departamento: newDeptos })} 
@@ -117,10 +149,16 @@ export default function Equipo() {
               />
             </div>
 
-            {/* Switch de Activo */}
-            <div className="md:col-span-2 flex items-center gap-2 justify-end text-xs text-zinc-400">
-              Activo
-              <Switch checked={u.activo !== false} disabled={u.id === me?.id} onCheckedChange={(v) => update(u.id, { activo: v })} data-testid={`team-active-${u.id}`} />
+            {/* Reset Password + Switch Activo */}
+            <div className="md:col-span-3 flex items-center gap-3 justify-end">
+              <button onClick={() => resetPassword(u)} disabled={resetting === u.id} data-testid={`btn-reset-pwd-${u.id}`}
+                className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-amber-400 border border-zinc-800 hover:border-amber-500/50 rounded-lg px-3 h-9 transition-colors disabled:opacity-40">
+                <KeyRound className="w-3.5 h-3.5" /> Resetear contraseña
+              </button>
+              <div className="flex items-center gap-2 text-xs text-zinc-400 whitespace-nowrap">
+                Activo
+                <Switch checked={u.activo !== false} disabled={u.id === me?.id} onCheckedChange={(v) => update(u.id, { activo: v })} data-testid={`team-active-${u.id}`} />
+              </div>
             </div>
           </div>
         ))}

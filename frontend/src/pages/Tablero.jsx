@@ -176,8 +176,11 @@ export default function Tablero() {
     return true;
   });
 
-  const mobileStages = hideEmpty ? STAGES.filter((s) => displayOrders.some((o) => o.stage === s)) : STAGES;
-  const chipStages = isDesktop ? STAGES : mobileStages;
+  // Columnas dinámicas: solo etapas que tienen pedidos (en el filtro actual)
+  const stagesWithOrders = STAGES.filter((s) => displayOrders.some((o) => o.stage === s));
+  const mobileStages = hideEmpty ? stagesWithOrders : STAGES;
+  const desktopDisplayStages = hideEmpty ? stagesWithOrders : STAGES;
+  const chipStages = stagesWithOrders; // chips de navegación: solo etapas con pedidos
 
   const scrollToStage = (stageName) => {
     setActiveStage(stageName);
@@ -214,12 +217,10 @@ export default function Tablero() {
         </div>
 
         <div className="flex gap-2 overflow-x-auto touch-pan-x touch-pan-y scrollbar-thin pb-2">
-          {!isDesktop && (
-            <button onClick={toggleHideEmpty} aria-pressed={hideEmpty} data-testid="toggle-hide-empty"
-              className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap flex items-center gap-1.5 transition-colors ${hideEmpty ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572]/50" : "bg-zinc-900 border-zinc-800 text-zinc-400"}`}>
-              {hideEmpty ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />} {hideEmpty ? "Ver todas" : "Ocultar vacías"}
-            </button>
-          )}
+          <button onClick={toggleHideEmpty} aria-pressed={hideEmpty} data-testid="toggle-hide-empty"
+            className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap flex items-center gap-1.5 transition-colors ${hideEmpty ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572]/50" : "bg-zinc-900 border-zinc-800 text-zinc-400"}`}>
+            {hideEmpty ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />} {hideEmpty ? "Ver todas" : "Ocultar vacías"}
+          </button>
           <button onClick={() => setFilterMode("all")} className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap transition-colors ${filterMode === "all" ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572]/50" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"}`}>
             Todos
           </button>
@@ -262,8 +263,7 @@ export default function Tablero() {
             );
           })}
         </div>
-        {!isDesktop && mobileStages.length > 0 && <StageDots stages={mobileStages} active={activeStage} onPick={scrollToStage} />}
-      </header>
+        {!isDesktop && mobileStages.length > 0 && <StageDots stages={mobileStages} active={activeStage} onPick={scrollToStage} />}      </header>
 
       {!isDesktop && (
         <MobileStageList stages={mobileStages} orders={displayOrders} activeStage={activeStage} onActiveChange={setActiveStage} renderCard={cardFor} />
@@ -273,7 +273,7 @@ export default function Tablero() {
       {isDesktop && (
       <div ref={kanbanRef} className="flex-1 overflow-x-auto overflow-y-hidden touch-pan-x touch-pan-y overscroll-x-contain kanban-scrollbar pb-4" data-testid="kanban-scroll">
         <div className="flex gap-4 px-4 md:px-8 pb-6 pt-4 h-full min-w-max">
-          {STAGES.map((stage) => {
+          {desktopDisplayStages.map((stage) => {
             const list = displayOrders.filter((o) => o.stage === stage);
             const a = STAGE_STYLES[stage];
             return (

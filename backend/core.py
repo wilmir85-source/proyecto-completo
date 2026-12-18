@@ -34,7 +34,7 @@ STAGES = ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Ceras e Inyección",
           "Limado y Terminado", "Fabricación", "Grabado Láser", "Reparación", "Reparaciones", "Importación de máquinas",
           "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente",
           "Terminado", "Entregado"]
-ORDER_TYPES = ["Fabricación", "Diseño con molde", "Diseño solo cera", "STL", "Reparación", "Grabado", "Importación de máquinas", "Otro"]
+ORDER_TYPES = ["Fabricación", "Diseño con molde", "Diseño solo cera", "STL", "Reparación", "Grabado", "Importación de máquinas", "Otro", "Diseño"]
           
 LEGACY_STAGES = {"3D": "Diseño 3D", "Láser": "Grabado Láser"}
 ROLES = ["admin", "ventas", "trabajador"]

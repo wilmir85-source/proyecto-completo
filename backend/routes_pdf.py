@@ -148,7 +148,22 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
     peso = f"{o['peso_metal']} g" if o.get("peso_metal") else None
     sub_tipo_label = SUBTIPOS_LABELS.get(o.get("sub_tipo_3d"), "")
     
-    story = [head, Spacer(1, 0.35 * cm), client_specs_box(o, width),
+    grabado_alert = []
+    if o.get("requiere_grabado"):
+        RED_DARK = colors.HexColor("#7F1D1D")
+        RED_BORDER = colors.HexColor("#DC2626")
+        ALERT_T = ParagraphStyle("at", fontName="Helvetica-Bold", fontSize=11, textColor=colors.white, leading=14)
+        ALERT_S = ParagraphStyle("as", fontName="Helvetica", fontSize=9.5, textColor=colors.HexColor("#FCA5A5"), leading=12)
+        notas_txt = esc(o["notas_grabado"]) if o.get("notas_grabado") else "Ver notas del pedido"
+        at = Table([[Paragraph("⚠  REQUIERE GRABADO LÁSER — DEJAR SUPERFICIE LISA (no texturizar)", ALERT_T)],
+                    [Paragraph(f"Texto a grabar: {notas_txt}", ALERT_S)]], colWidths=[width])
+        at.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), RED_DARK),
+                                ("LINEABOVE", (0, 0), (-1, 0), 2, RED_BORDER), ("LINEBELOW", (0, -1), (-1, -1), 2, RED_BORDER),
+                                ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                                ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+        grabado_alert = [Spacer(1, 0.3 * cm), at, Spacer(1, 0.3 * cm)]
+
+    story = [head, Spacer(1, 0.35 * cm), client_specs_box(o, width), *grabado_alert,
              Paragraph("Datos del cliente", H2),
              kv_table([("Nombre", o.get("cliente")), ("Teléfono", o.get("telefono_cliente"))], [4 * cm, width - 4 * cm]),
              Paragraph("Detalles del trabajo", H2),

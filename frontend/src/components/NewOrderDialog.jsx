@@ -114,6 +114,7 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
         correo_cliente: opt(form.correo_cliente), medida_talla: opt(form.medida_talla), grabado: opt(form.grabado),
         metodo_pago_anticipo: anticipo > 0 ? opt(form.metodo_pago_anticipo) : null, precio, anticipo,
         fecha_entrega: toISO(form.fecha_entrega), asignado_a: form.asignado_a || null, cliente_id: match?.id || null,
+        ...(type?.grabado ? { requiere_grabado: form.requiere_grabado, notas_grabado: form.notas_grabado || null } : {}),
         ...(form.tipo_trabajo === "importacion" ? { proveedor: opt(form.proveedor), costo_estimado: num(form.costo_estimado),
           fecha_llegada_estimada: form.fecha_llegada_estimada ? toISO(`${form.fecha_llegada_estimada}T12:00`) : null } : {}),
       });
@@ -179,6 +180,25 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
               </select>
             )}
             <RoutePreview type={type} />
+            {type?.grabado && (
+              <div className="bg-amber-500/5 border border-amber-500/30 rounded-xl p-3 space-y-3" data-testid="grabado-section">
+                <label className="flex items-center gap-3 cursor-pointer min-h-[44px]" data-testid="label-requiere-grabado">
+                  <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors shrink-0 ${form.requiere_grabado ? "bg-amber-500 border-amber-500" : "border-zinc-600"}`}
+                    onClick={() => setForm((f) => ({ ...f, requiere_grabado: !f.requiere_grabado, notas_grabado: !f.requiere_grabado ? f.notas_grabado : "" }))}>
+                    {form.requiere_grabado && <span className="text-black text-xs font-bold">✓</span>}
+                  </div>
+                  <input type="checkbox" className="sr-only" checked={form.requiere_grabado} readOnly data-testid="check-requiere-grabado" />
+                  <span className="text-sm text-zinc-200">Requiere grabado láser</span>
+                </label>
+                {form.requiere_grabado && (
+                  <div>
+                    <label className="block text-xs text-red-400 mb-1.5">⚠ Notas de grabado (texto, fuente, ubicación)</label>
+                    <Textarea placeholder="Ej: Texto a grabar, fuente Arial, interior del anillo" rows={2} value={form.notas_grabado}
+                      onChange={set("notas_grabado")} className="bg-zinc-900 border-red-900/50 focus:border-red-500/50" data-testid="input-notas-grabado" />
+                  </div>
+                )}
+              </div>
+            )}
             {form.tipo_trabajo === "importacion" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-blue-950/20 border border-blue-900/50 rounded-xl p-3" data-testid="import-fields">
                 <div className="sm:col-span-2 text-xs uppercase tracking-[0.2em] text-[#c5a572]">📦 Datos de la importación</div>

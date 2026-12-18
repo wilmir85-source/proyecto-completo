@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { ORDER_TYPES, METALS, PAY_METHODS, toISO, toLocalInput, apiError, stageOptions, stepStage } from "@/lib/stages";
 import { useWorkRoutes } from "@/lib/workRoutes";
@@ -9,6 +10,9 @@ import { useFinishOrder } from "@/components/FinishOrderDialog";
 import { DeadlineProgressBar } from "@/components/DeadlineProgressBar";
 import { ProgressBar } from "@/components/Badges";
 import { MoneyGate } from "@/lib/permissions";
+
+const ROUTE_TAG_RX = /\[RUTA:[^\]]*\]\n?/g;
+const cleanNotes = (n) => (n || "").replace(ROUTE_TAG_RX, "").trim();
 
 const Label = ({ children }) => <div className="text-xs uppercase tracking-widest text-zinc-400 mb-1.5">{children}</div>;
 const sel = "flex h-12 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm text-zinc-200";
@@ -60,7 +64,10 @@ const routeStageOptions = (order, staff) => {
     .filter(([v]) => (v !== "Entregado" || canDeliver || v === order.stage) && !seen.has(v) && seen.add(v));
 };
 
-const StaffFields = ({ order, users, patch }) => (
+const StaffFields = ({ order, users, patch }) => {
+  const routes = useWorkRoutes();
+  const showGrabado = routes.byCode(order.tipo_trabajo)?.grabado;
+  return (
   <>
     <div className="col-span-2">
       <Label>Tipo de trabajo / Producto final</Label>
@@ -92,6 +99,22 @@ const StaffFields = ({ order, users, patch }) => (
       </select>
     </div>
     {TEXT_FIELDS.map(([k, l, t, ph]) => <div key={k} className="col-span-2 sm:col-span-1"><BlurField order={order} k={k} label={l} type={t} ph={ph} patch={patch} /></div>)}
+    {showGrabado && (
+      <div className="col-span-2 bg-amber-500/5 border border-amber-500/30 rounded-xl p-3 space-y-2">
+        <label className="flex items-center gap-3 cursor-pointer min-h-[44px]" data-testid="work-requiere-grabado-label">
+          <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors shrink-0 ${order.requiere_grabado ? "bg-amber-500 border-amber-500" : "border-zinc-600"}`}
+            onClick={() => patch({ requiere_grabado: !order.requiere_grabado, notas_grabado: !order.requiere_grabado ? order.notas_grabado : null }, "Grabado actualizado")}>
+            {order.requiere_grabado && <span className="text-black text-xs font-bold">✓</span>}
+          </div>
+          <span className="text-sm text-zinc-200">Requiere grabado láser</span>
+        </label>
+        {order.requiere_grabado && (
+          <Textarea placeholder="Texto, fuente, ubicación del grabado" rows={2} className="bg-zinc-900 border-zinc-800" data-testid="work-notas-grabado"
+            defaultValue={order.notas_grabado || ""}
+            onBlur={(e) => e.target.value !== (order.notas_grabado || "") && patch({ notas_grabado: e.target.value || null }, "Notas de grabado actualizadas")} />
+        )}
+      </div>
+    )}
     <MoneyGate>
       <div className="col-span-2 sm:col-span-1">
         <Label>Método de pago del anticipo</Label>
@@ -102,7 +125,8 @@ const StaffFields = ({ order, users, patch }) => (
       </div>
     </MoneyGate>
   </>
-);
+  );
+};
 
 const ManualProgress = ({ order, patch }) => {
   const [progreso, setProgreso] = useState(order.progreso || 0);
@@ -132,6 +156,12 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
 
   return (
     <div className="grid grid-cols-2 gap-3" data-testid="order-work">
+      {order.stage === "Ceras e Inyección" && cleanNotes(order.notas) && (
+        <div className="col-span-2 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-3" data-testid="ceras-notas-banner">
+          <div className="text-xs uppercase tracking-widest text-amber-500 mb-1.5">Notas del pedido</div>
+          <div className="text-base text-amber-100 whitespace-pre-line leading-relaxed font-medium">{cleanNotes(order.notas)}</div>
+        </div>
+      )}
       <div className="col-span-2">
         <Label>Etapa actual {order.ruta && "(solo hacia adelante)"}</Label>
         <select value={order.stage} onChange={(e) => patch({ stage: e.target.value }, `Movido a ${e.target.value}`)} className={sel} data-testid="work-stage-select">

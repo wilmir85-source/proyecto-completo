@@ -145,6 +145,22 @@ async def reset_password(payload: ResetIn):
     return {"ok": True}
 
 
+@router.post("/users/{user_id}/reset-password")
+async def admin_reset_password(user_id: str, admin=Depends(require_roles("admin"))):
+    """Admin genera contraseña temporal para un trabajador."""
+    import random, string
+    target = await db.users.find_one({"id": user_id})
+    if not target:
+        raise HTTPException(404, "Usuario no encontrado")
+    chars = string.ascii_letters + string.digits
+    temp_password = ''.join(random.choices(chars, k=8))
+    await db.users.update_one(
+        {"id": user_id},
+        {"$set": {"password": hash_password(temp_password), "password_temporal": True}}
+    )
+    return {"temp_password": temp_password}
+
+
 @router.get("/auth/me")
 async def me(user=Depends(current_user)):
     return public_user(user)
