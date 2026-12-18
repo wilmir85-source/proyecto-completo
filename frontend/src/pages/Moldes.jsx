@@ -125,6 +125,9 @@ export default function Moldes() {
     if (multipleFileRef.current) multipleFileRef.current.value = "";
   };
 
+  const handleSingleFile = (e) => processFiles(Array.from(e.target.files));
+  const handleMultipleFiles = (e) => processFiles(Array.from(e.target.files));
+
   const saveBatch = async () => {
     setSaving(true);
     try {
