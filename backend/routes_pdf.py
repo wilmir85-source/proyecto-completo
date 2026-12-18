@@ -11,6 +11,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
+from reportlab.lib.utils import ImageReader
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
 from core import logger, get_object, current_user, enrich_order, parse_dt, shrink_image, can_work_on, ROUTE_TAG_RX
 from routes_orders import get_order_or_404
@@ -39,12 +40,59 @@ OBS_BODY = ParagraphStyle("obs_body", fontName="Helvetica", fontSize=10, textCol
 
 MANDALA = (Path(__file__).parent / "assets" / "mandala.png").read_bytes()
 
-SUBTIPOS_LABELS = {
-    "solo_cera": "Solo cera (Termina en Inyección)",
+SUBTIPOS_LABELS = {    "solo_cera": "Solo cera (Termina en Inyección)",
     "con_molde": "Con todo y molde (Termina en Inyección)",
     "resina_estandar": "Resina estándar (Solo impresión)",
     "resina_castable": "Resina castable (Va a Casting/Fundición)",
 }
+
+
+def draw_footer_fn(logo_data, is_receipt=False):
+    """Factory for page callback: draws branding footer on every PDF page."""
+    def _draw(canvas, doc):
+        canvas.saveState()
+        W, _ = letter
+        line_y = 3.5 * cm
+        # Gold separator line
+        canvas.setStrokeColor(colors.HexColor("#c5a572"))
+        canvas.setLineWidth(0.8)
+        canvas.line(1.6 * cm, line_y, W - 1.6 * cm, line_y)
+        cx = W / 2
+        y = line_y - 0.52 * cm
+        # Optional "Gracias por su preferencia" (for receipts)
+        if is_receipt:
+            canvas.setFont("Helvetica-Oblique", 8)
+            canvas.setFillColor(colors.HexColor("#c5a572"))
+            canvas.drawCentredString(cx, y, "Gracias por su preferencia")
+            y -= 0.52 * cm
+        # Logo (mandala)
+        if logo_data:
+            logo_sz = 1.2 * cm
+            canvas.drawImage(
+                ImageReader(io.BytesIO(logo_data)),
+                cx - logo_sz / 2, y - logo_sz,
+                logo_sz, logo_sz,
+                preserveAspectRatio=True, mask="auto",
+            )
+            y -= logo_sz + 0.32 * cm
+        # "Desarrollado por Mundo de Joyas" (bold gold)
+        canvas.setFont("Helvetica-Bold", 7)
+        canvas.setFillColor(colors.HexColor("#c5a572"))
+        canvas.drawCentredString(cx, y, "Desarrollado por Mundo de Joyas")
+        y -= 0.38 * cm
+        # "JARVIS · IA" (gray)
+        canvas.setFont("Helvetica", 6)
+        canvas.setFillColor(colors.HexColor("#666666"))
+        canvas.drawCentredString(cx, y, "JARVIS \u00b7 IA")
+        y -= 0.32 * cm
+        # "Documento generado por Mundo de Joyas" + "Guatemala" (light gray)
+        canvas.setFont("Helvetica", 5.5)
+        canvas.setFillColor(colors.HexColor("#999999"))
+        canvas.drawCentredString(cx, y, "Documento generado por Mundo de Joyas")
+        y -= 0.28 * cm
+        canvas.drawCentredString(cx, y, "Guatemala")
+        canvas.restoreState()
+    return _draw
 
 
 def compress(data: bytes) -> io.BytesIO | None:
@@ -132,7 +180,7 @@ def client_specs_box(o, width):
 def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=letter, leftMargin=1.6 * cm, rightMargin=1.6 * cm,
-                            topMargin=1.4 * cm, bottomMargin=1.4 * cm, title=f"Orden {o['id'][:8].upper()}")
+                            topMargin=1.4 * cm, bottomMargin=4.2 * cm, title=f"Orden {o['id'][:8].upper()}")
     width = doc.width
     logo = Image(io.BytesIO(logo_data), width=1.8 * cm, height=1.8 * cm, kind="proportional") if logo_data else ""
     
@@ -200,9 +248,9 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
         story.append(Paragraph("Estado de Cuenta (interno)", H2))
         story.append(kv_table(fin_rows, [4 * cm, width - 4 * cm]))
 
-    # ✅ FOTOS DE REFERENCIA (siempre visibles para evitar reclamos)
+    # --- FOTOS DE REFERENCIA ---
     if photos:
-        story.append(Paragraph("📸 Fotos de referencia del cliente", H2))
+        story.append(Paragraph("Fotos de referencia del cliente", H2))
         story.append(Paragraph("Las siguientes imágenes fueron proporcionadas por el cliente como referencia del trabajo solicitado:", SMALL))
         story.append(Spacer(1, 0.2 * cm))
         story.append(photo_grid(photos, width))
@@ -210,13 +258,10 @@ def build_pdf(o, photos, tz, logo_data, negocio, is_staff) -> bytes:
     else:
         story.append(Paragraph("Fotos de referencia", H2))
         story.append(Paragraph("Sin fotos de referencia.", SMALL))
-    
-    # --- FIRMAS ---
-    story += [Spacer(1, 1.2 * cm),
-              Table([["Firma del cliente: ______________________", "Firma del joyero: ______________________"]],
-                    colWidths=[width / 2] * 2, style=[("FONTSIZE", (0, 0), (-1, -1), 9), ("TEXTCOLOR", (0, 0), (-1, -1), MUTED)])]
-    
-    doc.build(story)
+
+    # --- FOOTER CALLBACK (draws on every page) ---
+    footer_cb = draw_footer_fn(logo_data)
+    doc.build(story, onFirstPage=footer_cb, onLaterPages=footer_cb)
     return buf.getvalue()
 
 

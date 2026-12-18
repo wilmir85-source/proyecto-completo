@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { logoPng, money } from "@/lib/proformaPdf";
+import { drawPdfFooter } from "@/lib/pdfShare";
 
 const GOLD = [176, 128, 51];
 const d = (iso) => new Date(iso).toLocaleDateString("es-GT", { day: "2-digit", month: "long", year: "numeric" });
@@ -35,16 +36,16 @@ export const buildReceiptPdf = async (r) => {
     styles: { fontSize: 12, halign: "center", cellPadding: 4, lineColor: [225, 215, 195], textColor: [30, 26, 20] },
     headStyles: { fillColor: [30, 26, 20], textColor: [240, 211, 145], fontSize: 10 },
   });
-  let y = doc.lastAutoTable.finalY + 12;
+
+  // Legal text — no signature lines
+  const y = doc.lastAutoTable.finalY + 12;
   doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(60);
-  const msg = r.tipo === "entrega" ? "El cliente declara haber recibido la pieza descrita a su entera satisfacción."
+  const msg = r.tipo === "entrega"
+    ? "El cliente declara haber recibido la pieza descrita a su entera satisfacción."
     : "Se deja constancia de la cancelación del pedido descrito.";
   doc.text(doc.splitTextToSize(msg, W - 30), 15, y);
-  y += 22;
-  if (r.firma) doc.addImage(r.firma, "PNG", W / 2 - 35, y - 18, 70, 26);
-  doc.setDrawColor(120); doc.setLineWidth(0.3); doc.line(W / 2 - 40, y + 10, W / 2 + 40, y + 10);
-  doc.setFontSize(9); doc.setTextColor(110);
-  doc.text(r.firmante ? `Firma: ${r.firmante}` : "Firma del cliente", W / 2, y + 15, { align: "center" });
-  doc.text(`Recibo N.º ${r.folio} · Emitido por ${r.emitido_por}`, W / 2, doc.internal.pageSize.getHeight() - 12, { align: "center" });
+
+  // Branding footer (con "Gracias por su preferencia" para recibos de entrega)
+  drawPdfFooter(doc, logo, { isReceipt: r.tipo === "entrega" });
   return doc;
 };

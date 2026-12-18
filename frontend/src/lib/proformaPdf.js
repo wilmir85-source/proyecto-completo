@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { drawPdfFooter } from "@/lib/pdfShare";
 
 export const money = (n) => `Q ${Number(n || 0).toLocaleString("es-GT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const totals = (items) => {
@@ -71,5 +72,8 @@ export const buildProformaPdf = async ({ numero, fecha, vigencia, cliente, items
   doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("Condiciones", 15, y);
   doc.setFont("helvetica", "normal"); doc.setFontSize(9);
   conditionsText(items).forEach((line) => { const l = doc.splitTextToSize(line, W - 30); y += 5.5; doc.text(l, 15, y); y += (l.length - 1) * 4.5; });
+
+  // Branding footer en todas las páginas (proforma = no es recibo)
+  drawPdfFooter(doc, logo, { isReceipt: false });
   return doc;
 };
