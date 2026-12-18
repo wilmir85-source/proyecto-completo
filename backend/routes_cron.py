@@ -2,8 +2,8 @@ import asyncio
 import hmac
 import os
 from datetime import datetime, timezone, timedelta
-from fastapi import APIRouter, Request, HTTPException
-from core import db, logger, now_iso, parse_dt, enrich_order, STAFF_ROLES, stage_depts
+from fastapi import APIRouter, Request, HTTPException, Depends
+from core import db, logger, now_iso, parse_dt, enrich_order, STAFF_ROLES, stage_depts, new_id, require_roles
 from order_events import deliver_to
 from routes_orders import overdue_orders, step_label, my_depts, check_late_imports
 
@@ -40,10 +40,32 @@ async def users_with_roles(roles):
     return [u["id"] for u in await db.users.find({"role": {"$in": roles}, "activo": {"$ne": False}}, {"_id": 0, "id": 1}).to_list(100)]
 
 
+async def users_with_roles_full(roles):
+    return await db.users.find({"role": {"$in": roles}, "activo": {"$ne": False}}, {"_id": 0, "id": 1, "name": 1}).to_list(100)
+
+
+async def log_reminder_sent(type_: str, details: list, total_orders: int = 0, triggered_by: str = "auto"):
+    """Guarda en reminder_logs un registro de qué recordatorio se envió, a quiénes y qué pedidos incluía."""
+    try:
+        await db.reminder_logs.insert_one({
+            "id": new_id(),
+            "type": type_,
+            "sent_at": now_iso(),
+            "triggered_by": triggered_by,
+            "total_orders": total_orders,
+            "recipients_count": len(details),
+            "recipients": [d.get("name", "?") for d in details],
+            "details": details,
+        })
+    except Exception as e:
+        logger.error(f"Error logging reminder: {e}")
+
+
 async def run_pause_reminders():
     try:
         now = datetime.now(timezone.utc)
         staff = await users_with_roles(list(STAFF_ROLES))
+        paused_log = []
         async for o in db.orders.find({"pausa": {"$ne": None}, "is_archived": {"$ne": True}}, {"_id": 0}):
             p = o["pausa"]
             since, last = parse_dt(p.get("fecha")), parse_dt(p.get("ultimo_recordatorio"))
@@ -53,6 +75,11 @@ async def run_pause_reminders():
             msg = f"⏸️ Recordatorio: {o.get('folio') or 'S/N'} lleva {dias} {'día' if dias == 1 else 'días'} pausado en {p.get('etapa')}: {p.get('motivo')}"
             await deliver_to(staff, "recordatorio", "Pedido pausado", msg, f"/pedidos?pedido={o['id']}", o["id"])
             await db.orders.update_one({"id": o["id"]}, {"$set": {"pausa.ultimo_recordatorio": now.isoformat()}})
+            paused_log.append({"folio": o.get("folio", "S/N"), "cliente": o.get("cliente", ""), "stage": o.get("stage", "")})
+        if paused_log:
+            await log_reminder_sent("pause_reminders",
+                [{"name": "Todo el taller", "order_count": len(paused_log), "orders": paused_log}],
+                len(paused_log))
     except Exception as e:
         logger.error(f"Error en recordatorios de pausa: {e}")
 
@@ -101,7 +128,7 @@ def overdue_line(o, now):
     return f"• {o.get('folio') or 'S/N'} · {o.get('cliente')} · {fmt_d(dias)} en {step_label(o)} · {o.get('asignado_nombre') or 'Sin asignar'}"
 
 
-async def run_overdue_summary():
+async def run_overdue_summary(triggered_by: str = "auto"):
     try:
         await check_late_imports()
     except Exception as e:
@@ -112,6 +139,7 @@ async def run_overdue_summary():
         if not orders:
             return
         workers = await db.users.find({"role": {"$nin": list(STAFF_ROLES)}, "activo": {"$ne": False}}, {"_id": 0}).to_list(500)
+        log_details = []
         for u in workers:
             depts = my_depts(u)
             mine = [o for o in orders if o.get("asignado_a") == u["id"] or (depts & set(stage_depts(o.get("stage"))))]
@@ -120,6 +148,12 @@ async def run_overdue_summary():
                 await deliver_to([u["id"]], "reporte", "Resumen de atrasos de hoy",
                                  f"⚠️ {n} {'pedido atrasado' if n == 1 else 'pedidos atrasados'} a tu cargo:\n" + "\n".join(overdue_line(o, now) for o in mine),
                                  "/mis-trabajos", push_body=f"{n} atrasados a tu cargo: " + ", ".join(o.get("folio") or "S/N" for o in mine[:6]))
+                log_details.append({
+                    "name": u.get("name", "?"),
+                    "user_id": u["id"],
+                    "order_count": n,
+                    "orders": [{"folio": o.get("folio", "S/N"), "cliente": o.get("cliente", ""), "stage": o.get("stage", "")} for o in mine[:8]],
+                })
         by_dept = {}
         for o in orders:
             by_dept.setdefault(o.get("stage"), []).append(o)
@@ -130,6 +164,8 @@ async def run_overdue_summary():
         push = " · ".join(f"{d}: {len(v)}" for d, v in by_dept.items())
         await deliver_to(await users_with_roles(list(STAFF_ROLES)), "reporte", "Resumen de atrasos por departamento", "\n".join(lines), "/pedidos",
                          push_body=f"{len(orders)} atrasados · {push}")
+        if orders:
+            await log_reminder_sent("overdue_summary", log_details, len(orders), triggered_by)
     except Exception as e:
         logger.error(f"Error en resumen de atrasos: {e}")
 
@@ -159,3 +195,19 @@ async def cron_weekly_report(request: Request):
     if await accept_run(request, "weekly-report"):
         spawn(run_weekly_report())
     return {"accepted": True}
+
+
+# ── Admin / Ventas: historial de recordatorios ───────────────────────────────
+
+@router.get("/reminders")
+async def list_reminder_logs(user=Depends(require_roles("admin", "ventas"))):
+    """Devuelve los últimos 100 registros de recordatorios enviados."""
+    logs = await db.reminder_logs.find({}, {"_id": 0}).sort("sent_at", -1).to_list(100)
+    return logs
+
+
+@router.post("/reminders/send")
+async def send_manual_reminder(user=Depends(require_roles("admin", "ventas"))):
+    """Dispara manualmente el resumen de atrasos y lo registra en el log."""
+    spawn(run_overdue_summary(triggered_by=user.get("name", "Manual")))
+    return {"ok": True, "message": "Recordatorio enviado"}

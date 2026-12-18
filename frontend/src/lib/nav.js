@@ -1,4 +1,4 @@
-import { House, ShoppingBag, ListChecks, UsersRound, Hammer, BriefcaseBusiness, WalletCards, UserCog, Smartphone, Package, Store, Gem, PackagePlus, PackageCheck, Inbox, FileSpreadsheet, Receipt, Plane } from "lucide-react";
+import { House, ShoppingBag, ListChecks, UsersRound, Hammer, BriefcaseBusiness, WalletCards, UserCog, Smartphone, Package, Store, Gem, PackagePlus, PackageCheck, Inbox, FileSpreadsheet, Receipt, Plane, Bell } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { ArcReactorIcon } from "@/components/ArcReactorIcon";
 
@@ -21,6 +21,7 @@ export const NAV_ITEMS = [
   { to: "/tareas", label: "Tareas", icon: ListChecks, testid: "nav-tasks" },
   { to: "/clientes", label: "Clientes", icon: UsersRound, testid: "nav-clients", roles: STAFF },
   { to: "/historial", label: "Pedidos entregados", short: "Entregados", icon: PackageCheck, testid: "nav-history", roles: STAFF },
+  { to: "/recordatorios", label: "Recordatorios", short: "Recordatorios", icon: Bell, testid: "nav-reminders", roles: STAFF },
   { to: "/equipo", label: "Mi equipo", icon: UserCog, testid: "nav-team", roles: ["admin"] },
   { to: "/mi-joyeria", label: "Mi negocio", icon: Store, testid: "nav-business", roles: ["admin"] },
   { to: "/iphone", label: "Usar en el celular", short: "Celular", icon: Smartphone, testid: "nav-iphone" },

@@ -44,6 +44,7 @@ import Solicitudes from "@/pages/Solicitudes";
 import ProformaImportacion from "@/pages/ProformaImportacion";
 import Recibos from "@/pages/Recibos";
 import Requisiciones from "@/pages/Requisiciones";
+import Recordatorios from "@/pages/Recordatorios";
 import { Loader2 } from "lucide-react";
 
 const ADMIN_VENTAS = ["admin", "ventas"];
@@ -124,6 +125,7 @@ export default function App() {
             <Route path="/recibos" element={<RoleGate roles={ADMIN_VENTAS}><Recibos /></RoleGate>} />
             <Route path="/proformas" element={<RoleGate roles={ADMIN_VENTAS}><ProformaImportacion /></RoleGate>} />
             <Route path="/solicitudes" element={<RoleGate roles={ADMIN_VENTAS}><Solicitudes /></RoleGate>} />
+            <Route path="/recordatorios" element={<RoleGate roles={ADMIN_VENTAS}><Recordatorios /></RoleGate>} />
           </Route>
           
           <Route path="*" element={<Navigate to="/" replace />} />
