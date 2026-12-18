@@ -179,8 +179,6 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
               </select>
             )}
             <RoutePreview type={type} />
-              </div>
-            )}
             {form.tipo_trabajo === "importacion" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-blue-950/20 border border-blue-900/50 rounded-xl p-3" data-testid="import-fields">
                 <div className="sm:col-span-2 text-xs uppercase tracking-[0.2em] text-[#c5a572]">📦 Datos de la importación</div>
