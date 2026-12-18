@@ -76,7 +76,13 @@ export default function Importaciones() {
           {showDone && <div className="space-y-4 mt-4">{done.map((o) => <ImportCard key={o.id} o={o} onOpen={setSelectedId} />)}</div>}
         </div>
       )}
-      <OrderDetail order={orders.find((o) => o.id === selectedId)} users={users} onClose={() => setSelectedId(null)} onChange={load} />
+      <OrderDetail 
+        key={selectedId + "-" + (orders.find((o) => o.id === selectedId)?.stage || "")} 
+        order={orders.find((o) => o.id === selectedId)} 
+        users={users} 
+        onClose={() => setSelectedId(null)} 
+        onChange={load} 
+      />
     </div>
   );
 }

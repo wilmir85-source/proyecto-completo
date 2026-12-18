@@ -102,3 +102,10 @@ admin, ventas (staff: see money), trabajador (no money).
 ## 2026-12-15 Un solo botón importaciones + aviso de versión nueva
 - WorkActions oculta "Listo - Enviar a…" en importaciones sin ruta (queda "Avanzar paquete a…" de OrderWork); en importaciones con ruta el botón dice "📦 Avanzar paquete a…".
 - UpdateBanner (Layout): compara main.js cargado con /asset-manifest.json cada 5 min y al volver a la app; botón "Hay una versión nueva, toca para actualizar" recarga. Solo funciona en builds (no en dev).
+
+## 2026-12-18 Mapa de rutas fijo (fix-notas-v2 8b1906b)
+- core.WORK_ROUTES = 11 códigos nuevos (6 diseno_3d_*, ceras, reparacion, importacion (sin cambios), vulcanizado, grabado_laser). LEGACY_ROUTES para pedidos viejos no migrables ("ruta manual"). WORK_CATEGORY, GRABADO_TYPES, STAGE_DEPTS (alias de departamentos: Ceras e Inyección<-Ceras/Inyección, Reparación<-Reparaciones, Limado y Terminado<-Fabricación, Impresión/Impreso<-Diseño 3D). "STL Terminado" = etapa Terminado.
+- GET /api/work-routes (frontend lib/workRoutes.js lo cachea; sin listas a mano). GET /api/orders/{id} agregado.
+- migrate_work_types() en startup (ruta_v=2 marca migrados/nuevos): molde->diseno_3d_molde_cera, ceras->ceras (si no encaja -> ceras_legacy), fundicion/serie->diseno_3d_personalizado, stl->diseno_3d_stl, grabado->grabado_laser, reparacion (Reparaciones->Reparación).
+- NewOrderDialog: 6 tipos + subtipo Diseño 3D; checkbox "Requiere grabado láser" + notas_grabado (ceras, vulcanizado, 3D solo cera/molde cera/personalizado). OrderDetail alerta roja.
+- OrderWork: "Etapa actual" solo de la cadena (etiqueta del paso); tipo con optgroup Diseño 3D. Se quitaron otra vez los botones rotos duplicados de OrderWork (dialog/setBusy); el maestro "Cerrar orden y entregar" de OrderDetail intacto. App.js: import duplicado de ProformaImportacion eliminado (rompía la compilación).

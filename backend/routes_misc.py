@@ -3,7 +3,7 @@ from datetime import timedelta, datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import Response
 from pydantic import BaseModel
-from core import (db, STAGES, now_iso, new_id, parse_dt, enrich_order, current_user, require_roles, is_staff, hide_money)
+from core import (db, STAGES, now_iso, new_id, parse_dt, enrich_order, current_user, require_roles, is_staff, hide_money, stage_depts)
 
 router = APIRouter(prefix="/api")
 
@@ -244,7 +244,7 @@ async def calendar_feed(token: str):
             lines += ics_event(f"task-{t['id']}", d, f"Tarea: {t['titulo']}", t.get("descripcion"), ["-PT30M", "PT0M"])
     for o in await all_orders():
         d = parse_dt(o.get("fecha_entrega"))
-        relevant = is_staff(user) or o.get("asignado_a") == user["id"] or o.get("stage") == user.get("departamento")
+        relevant = is_staff(user) or o.get("asignado_a") == user["id"] or user.get("departamento") in stage_depts(o.get("stage"))
         if d and relevant and o.get("stage") != "Terminado":
             desc = f"{o['descripcion']} | Etapa: {o['stage']} | Saldo: ${o['saldo']}"
             lines += ics_event(f"order-{o['id']}", d, f"Entrega: {o['cliente']}", desc, ["-P1D", "-PT2H"])

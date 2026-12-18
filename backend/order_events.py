@@ -1,5 +1,5 @@
 import asyncio
-from core import db, logger, now_iso, new_id, STAFF_ROLES
+from core import db, logger, now_iso, new_id, STAFF_ROLES, stage_depts
 from routes_notifications import send_push_notification
 
 INBOX_LIMIT = 50
@@ -12,7 +12,7 @@ TITLES = {"creado": "Nuevo pedido", "avance": "Avance de etapa", "pausa": "Traba
 async def recipients(actor_id, dept=None, assigned=None, include_actor=False):
     query = [{"role": {"$in": list(STAFF_ROLES)}}]
     if dept:
-        query.append({"departamento": dept})
+        query.append({"departamento": {"$in": stage_depts(dept)}})
     if assigned:
         query.append({"id": assigned})
     users = await db.users.find({"$or": query, "activo": {"$ne": False}}, {"_id": 0, "id": 1}).to_list(300)

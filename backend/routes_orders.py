@@ -9,7 +9,8 @@ from datetime import datetime, timezone, timedelta
 from core import (db, logger, APP_NAME, ALLOWED_IMAGE_TYPES, MAX_PHOTO_BYTES, put_object, get_object, now_iso, shrink_image,
                   new_id, check_stage, check_tipo, enrich_order, check_work_type, route_steps, current_step, step_stage, with_route_tag, WORK_ROUTES, current_user, require_roles, is_staff, can_work_on, decode_token, hide_money)
 from order_events import notify_order, deliver_to, run_bg
-from core import parse_dt, STAFF_ROLES
+from core import (parse_dt, STAFF_ROLES, stage_depts, WORK_CATEGORY, GRABADO_TYPES, LEGACY_ROUTES, OLD_ROUTE_STEPS,
+                  MIGRATE_CODES, MIGRATE_STAGES, STAGE_DEPTS, resin_of)
 
 router = APIRouter(prefix="/api")
 STAFF = require_roles("admin", "ventas")
@@ -21,6 +22,8 @@ LEGACY_IMPORT_STAGE = {"Lista en Taller": "Terminado", "Entregada al Cliente": "
 
 def is_import(o: dict) -> bool:
     return o.get("tipo_trabajo") == "importacion" or o.get("tipo") == IMPORT_DEPT
+
+SUBTIPOS_DISENO_VALIDOS = ["solo_cera", "con_molde", "resina_estandar", "resina_castable"]
 
 SUBTIPOS_DISENO_VALIDOS = ["solo_cera", "con_molde", "resina_estandar", "resina_castable"]
 
@@ -47,6 +50,8 @@ class OrderIn(BaseModel):
     metodo_pago_anticipo: Optional[str] = Field(default=None, max_length=40)
     anticipo: Optional[float] = Field(default=None, ge=0)
     proveedor: Optional[str] = Field(default=None, max_length=120)
+    requiere_grabado: Optional[bool] = None
+    notas_grabado: Optional[str] = Field(default=None, max_length=500)
     costo_estimado: Optional[float] = Field(default=None, ge=0)
     fecha_llegada_estimada: Optional[str] = None
 
@@ -73,6 +78,8 @@ class OrderUpdate(BaseModel):
     metodo_pago_anticipo: Optional[str] = Field(default=None, max_length=40)
     import_status: Optional[str] = Field(default=None, max_length=40)
     proveedor: Optional[str] = Field(default=None, max_length=120)
+    requiere_grabado: Optional[bool] = None
+    notas_grabado: Optional[str] = Field(default=None, max_length=500)
     costo_estimado: Optional[float] = Field(default=None, ge=0)
     fecha_llegada_estimada: Optional[str] = None
 
@@ -126,8 +133,11 @@ async def op_create_order(data: dict, user) -> dict:
     anticipo = data.pop("anticipo", None) or 0
     steps = WORK_ROUTES[data["tipo_trabajo"]][1] if data.get("tipo_trabajo") else None
     if steps:
-        data.update({"stage": "Ventas", "paso": 0, "es_castable": data["tipo_trabajo"] == "fundicion",
+        data.update({"stage": "Ventas", "paso": 0, "es_castable": resin_of(data["tipo_trabajo"]) == "castable", "ruta_v": 2,
                      "notas": with_route_tag(data.get("notas"), steps)})
+    if data.get("tipo_trabajo") not in GRABADO_TYPES:
+        data.pop("requiere_grabado", None)
+        data.pop("notas_grabado", None)
     
     if data.get("tipo") == "Diseño con molde" and data.get("sub_tipo_3d"):
         if data["sub_tipo_3d"] not in SUBTIPOS_DISENO_VALIDOS:
@@ -187,7 +197,7 @@ async def op_update_order(order_id: str, update: dict, user, label: str = None) 
         stage = update.get("stage") or order.get("stage")
         if stage not in etapas:
             stage = "Ventas"
-        update.update({"stage": stage, "paso": etapas.index(stage), "es_castable": update["tipo_trabajo"] == "fundicion",
+        update.update({"stage": stage, "paso": etapas.index(stage), "es_castable": resin_of(update["tipo_trabajo"]) == "castable", "ruta_v": 2,
                        "notas": with_route_tag(update.get("notas", order.get("notas")), steps)})
         logs.append(log_entry(user, f"Tipo de trabajo: {WORK_ROUTES[update['tipo_trabajo']][0]} · Ruta: {' → '.join(steps)}"))
     elif route_steps(order):
@@ -286,7 +296,7 @@ async def check_overdue_orders() -> int:
         r = await db.overdue_alerts.update_one({"order_id": o["id"], "fecha": hoy}, {"$setOnInsert": {"created_at": now_iso()}}, upsert=True)
         if not r.upserted_id:
             continue
-        dept_users = await db.users.find({"departamento": o.get("stage"), "activo": {"$ne": False}}, {"_id": 0, "id": 1}).to_list(300)
+        dept_users = await db.users.find({"departamento": {"$in": stage_depts(o.get("stage"))}, "activo": {"$ne": False}}, {"_id": 0, "id": 1}).to_list(300)
         ids = list(dict.fromkeys([i for i in [o.get("asignado_a")] if i] + [u["id"] for u in dept_users] + [u["id"] for u in staff]))
         dias = max((now - parse_dt(o["fecha_entrega"])).days, 1)
         msg = (f"⚠️ Tu pedido {o.get('folio') or 'S/N'} está atrasado {dias} {'día' if dias == 1 else 'días'} en {step_label(o)}. "
@@ -377,8 +387,43 @@ def my_depts(user) -> set:
 async def overdue_check(user=Depends(current_user)):
     await _safe_overdue_check()
     depts = my_depts(user)
-    mine = [o for o in await overdue_orders() if o.get("asignado_a") == user["id"] or o.get("stage") in depts]
+    mine = [o for o in await overdue_orders() if o.get("asignado_a") == user["id"] or (depts & set(stage_depts(o.get("stage"))))]
     return {"mios": len(mine), "pedidos": [{"id": o["id"], "folio": o.get("folio"), "etapa": step_label(o)} for o in mine]}
+
+
+# ---------- Mapa de rutas y migración ----------
+GROUP_3D = "Diseño 3D"
+
+
+@router.get("/work-routes")
+async def work_routes(user=Depends(current_user)):
+    types = [{"code": c, "label": lbl, "steps": steps, "group": GROUP_3D if c.startswith("diseno_3d_") else None,
+              "categoria": WORK_CATEGORY.get(c), "resina": resin_of(c), "grabado": c in GRABADO_TYPES}
+             for c, (lbl, steps) in WORK_ROUTES.items()]
+    legacy = [{"code": c, "label": lbl, "steps": steps} for c, (lbl, steps) in LEGACY_ROUTES.items()]
+    return {"types": types, "legacy": legacy, "stage_depts": STAGE_DEPTS}
+
+
+async def migrate_work_types() -> int:
+    """Pasa pedidos con tipo_trabajo antiguo a los códigos nuevos; los que no encajan quedan con su ruta anterior."""
+    moved = 0
+    async for o in db.orders.find({"tipo_trabajo": {"$in": list(OLD_ROUTE_STEPS) + [k for k in MIGRATE_CODES if k in LEGACY_ROUTES]},
+                                   "ruta_v": {"$ne": 2}}, {"_id": 0, "historial": 0}):
+        code = o["tipo_trabajo"]
+        new_code = MIGRATE_CODES[code]
+        steps = WORK_ROUTES[new_code][1]
+        stage = MIGRATE_STAGES.get(o.get("stage"), o.get("stage"))
+        idx = next((i for i, s in enumerate(steps) if step_stage(s) == stage), None)
+        if idx is None:
+            upd = {"tipo_trabajo": "ceras_legacy"} if code == "ceras" else {}
+            await db.orders.update_one({"id": o["id"]}, {"$set": {**upd, "ruta_v": 2}})
+            continue
+        await db.orders.update_one({"id": o["id"]}, {"$set": {"tipo_trabajo": new_code, "stage": stage, "paso": idx, "ruta_v": 2,
+                                                             "notas": with_route_tag(o.get("notas", ""), steps)}})
+        moved += 1
+    if moved:
+        logger.info(f"Rutas migradas al mapa nuevo: {moved} pedidos")
+    return moved
 
 
 # ---------- Routes ----------
@@ -388,7 +433,7 @@ async def list_orders(mine: bool = False, user=Depends(current_user)):
     orders = await db.orders.find(query, {"_id": 0}).sort("created_at", -1).to_list(2000)
     if mine:
         depts = my_depts(user)
-        orders = [o for o in orders if o.get("asignado_a") == user["id"] or o.get("stage") in depts]
+        orders = [o for o in orders if o.get("asignado_a") == user["id"] or (depts & set(stage_depts(o.get("stage"))))]
     
     return [hide_money(enrich_order(o), user) for o in orders]
 
@@ -645,3 +690,8 @@ async def download_file(path: str, auth: str = Query(...)):
         
     return Response(content=data, media_type=record.get("content_type", ctype) if record else ctype,
                     headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/orders/{order_id}")
+async def get_order(order_id: str, user=Depends(current_user)):
+    return hide_money(enrich_order(await get_order_or_404(order_id)), user)

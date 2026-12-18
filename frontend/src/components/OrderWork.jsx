@@ -3,7 +3,8 @@ import { api } from "@/lib/api";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { ORDER_TYPES, WORK_TYPES, METALS, PAY_METHODS, toISO, toLocalInput, apiError, stageOptions } from "@/lib/stages";
+import { ORDER_TYPES, METALS, PAY_METHODS, toISO, toLocalInput, apiError, stageOptions, stepStage } from "@/lib/stages";
+import { useWorkRoutes } from "@/lib/workRoutes";
 import { useFinishOrder } from "@/components/FinishOrderDialog";
 import { DeadlineProgressBar } from "@/components/DeadlineProgressBar";
 import { ProgressBar } from "@/components/Badges";
@@ -33,16 +34,37 @@ const BlurField = ({ order, k, label, type, ph, patch }) => (
   </div>
 );
 
+const WorkTypeSelect = ({ order, patch }) => {
+  const routes = useWorkRoutes();
+  const current = routes.byCode(order.tipo_trabajo);
+  const isNew = routes.types.some((t) => t.code === order.tipo_trabajo);
+  return (
+    <select value={order.tipo_trabajo || ""} data-testid="work-tipo-trabajo"
+      onChange={(e) => e.target.value && window.confirm("Esto fija la ruta de departamentos del pedido. ¿Continuar?") && patch({ tipo_trabajo: e.target.value }, "Ruta asignada")}
+      className={sel}>
+      {!order.tipo_trabajo && <option value="">Sin tipo definido</option>}
+      {order.tipo_trabajo && !isNew && <option value={order.tipo_trabajo}>{current?.label || order.tipo_trabajo} (ruta manual)</option>}
+      {routes.groups.map((g) => (g.group
+        ? <optgroup key={g.group} label={g.group}>{routes.types.filter((t) => t.group === g.group).map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</optgroup>
+        : <option key={g.code} value={g.code}>{g.label}</option>))}
+    </select>
+  );
+};
+
+// Etapa actual: solo la cadena del tipo de trabajo del pedido (desde la etapa actual hacia adelante)
+const routeStageOptions = (order, staff) => {
+  if (!order.ruta || order.tipo_trabajo === "importacion") return stageOptions(order, staff).map((s) => [s, s]);
+  const seen = new Set();
+  const canDeliver = staff && ["Terminado", "Entregado"].includes(order.stage);
+  return order.ruta.slice(order.paso ?? 0).map((step) => [stepStage(step), step])
+    .filter(([v]) => (v !== "Entregado" || canDeliver || v === order.stage) && !seen.has(v) && seen.add(v));
+};
+
 const StaffFields = ({ order, users, patch }) => (
   <>
     <div className="col-span-2">
       <Label>Tipo de trabajo / Producto final</Label>
-      <select value={order.tipo_trabajo || ""} data-testid="work-tipo-trabajo"
-        onChange={(e) => e.target.value && window.confirm("Esto fija la ruta de departamentos del pedido. ¿Continuar?") && patch({ tipo_trabajo: e.target.value }, "Ruta asignada")}
-        className={sel}>
-        {!order.tipo_trabajo && <option value="">Sin tipo definido</option>}
-        {WORK_TYPES.map((w) => <option key={w.code} value={w.code}>{w.label}</option>)}
-      </select>
+      <WorkTypeSelect order={order} patch={patch} />
     </div>
     <div className="col-span-2 sm:col-span-1">
       <Label>Categoría</Label>
@@ -113,7 +135,7 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
       <div className="col-span-2">
         <Label>Etapa actual {order.ruta && "(solo hacia adelante)"}</Label>
         <select value={order.stage} onChange={(e) => patch({ stage: e.target.value }, `Movido a ${e.target.value}`)} className={sel} data-testid="work-stage-select">
-          {stageOptions(order, staff).map((s) => <option key={s} value={s}>{s}</option>)}
+          {routeStageOptions(order, staff).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
       </div>
 
@@ -154,6 +176,7 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         ) : <ManualProgress key={order.progreso} order={order} patch={patch} />}
         <DeadlineProgressBar fecha_entrega={order.fecha_entrega} progreso={order.progreso} stage={order.stage} />
       </div>
+
     </div>
   );
 };

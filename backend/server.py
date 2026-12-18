@@ -49,6 +49,7 @@ async def startup():
     for old, new in LEGACY_STAGES.items():
         await db.orders.update_many({"stage": old}, {"$set": {"stage": new}})
     await routes_auth.seed_admin()
+    await routes_orders.migrate_work_types()
     await routes_settings.seed_settings()
     await db.orders.create_index("share_token", sparse=True)
     for coll in ("orders", "tasks", "clients", "materials", "molds", "requisitions", "inbox", "proformas"):  # ← NUEVO: agregué "proformas"
