@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { ORDER_TYPES, WORK_TYPES, METALS, PAY_METHODS, toISO, toLocalInput, apiError, stageOptions } from "@/lib/stages";
+import { ORDER_TYPES, METALS, PAY_METHODS, toISO, toLocalInput, apiError, stageOptions, stepStage } from "@/lib/stages";
+import { useWorkRoutes } from "@/lib/workRoutes";
 import { useFinishOrder } from "@/components/FinishOrderDialog";
 import { DeadlineProgressBar } from "@/components/DeadlineProgressBar";
 import { ProgressBar } from "@/components/Badges";
@@ -33,16 +34,37 @@ const BlurField = ({ order, k, label, type, ph, patch }) => (
   </div>
 );
 
+const WorkTypeSelect = ({ order, patch }) => {
+  const routes = useWorkRoutes();
+  const current = routes.byCode(order.tipo_trabajo);
+  const isNew = routes.types.some((t) => t.code === order.tipo_trabajo);
+  return (
+    <select value={order.tipo_trabajo || ""} data-testid="work-tipo-trabajo"
+      onChange={(e) => e.target.value && window.confirm("Esto fija la ruta de departamentos del pedido. ¿Continuar?") && patch({ tipo_trabajo: e.target.value }, "Ruta asignada")}
+      className={sel}>
+      {!order.tipo_trabajo && <option value="">Sin tipo definido</option>}
+      {order.tipo_trabajo && !isNew && <option value={order.tipo_trabajo}>{current?.label || order.tipo_trabajo} (ruta manual)</option>}
+      {routes.groups.map((g) => (g.group
+        ? <optgroup key={g.group} label={g.group}>{routes.types.filter((t) => t.group === g.group).map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</optgroup>
+        : <option key={g.code} value={g.code}>{g.label}</option>))}
+    </select>
+  );
+};
+
+// Etapa actual: solo la cadena del tipo de trabajo del pedido (desde la etapa actual hacia adelante)
+const routeStageOptions = (order, staff) => {
+  if (!order.ruta || order.tipo_trabajo === "importacion") return stageOptions(order, staff).map((s) => [s, s]);
+  const seen = new Set();
+  const canDeliver = staff && ["Terminado", "Entregado"].includes(order.stage);
+  return order.ruta.slice(order.paso ?? 0).map((step) => [stepStage(step), step])
+    .filter(([v]) => (v !== "Entregado" || canDeliver || v === order.stage) && !seen.has(v) && seen.add(v));
+};
+
 const StaffFields = ({ order, users, patch }) => (
   <>
     <div className="col-span-2">
       <Label>Tipo de trabajo / Producto final</Label>
-      <select value={order.tipo_trabajo || ""} data-testid="work-tipo-trabajo"
-        onChange={(e) => e.target.value && window.confirm("Esto fija la ruta de departamentos del pedido. ¿Continuar?") && patch({ tipo_trabajo: e.target.value }, "Ruta asignada")}
-        className={sel}>
-        {!order.tipo_trabajo && <option value="">Sin tipo definido</option>}
-        {WORK_TYPES.map((w) => <option key={w.code} value={w.code}>{w.label}</option>)}
-      </select>
+      <WorkTypeSelect order={order} patch={patch} />
     </div>
     <div className="col-span-2 sm:col-span-1">
       <Label>Categoría</Label>
@@ -97,9 +119,8 @@ const ManualProgress = ({ order, patch }) => {
 export const OrderWork = ({ order, staff, users, onChange }) => {
   const { notifyFinished } = useFinishOrder();
   const patch = async (body, msg) => {
-    setBusy(true);
     try {
-      const { data } = await api.patch(`/orders/${orderRef.current.id}`, body);
+      const { data } = await api.patch(`/orders/${order.id}`, body);
       toast.success(msg);
       if (body.stage === "Terminado") notifyFinished(data);
       onChange(data);
@@ -114,7 +135,7 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
       <div className="col-span-2">
         <Label>Etapa actual {order.ruta && "(solo hacia adelante)"}</Label>
         <select value={order.stage} onChange={(e) => patch({ stage: e.target.value }, `Movido a ${e.target.value}`)} className={sel} data-testid="work-stage-select">
-          {stageOptions(order, staff).map((s) => <option key={s} value={s}>{s}</option>)}
+          {routeStageOptions(order, staff).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
       </div>
 
@@ -156,37 +177,6 @@ export const OrderWork = ({ order, staff, users, onChange }) => {
         <DeadlineProgressBar fecha_entrega={order.fecha_entrega} progreso={order.progreso} stage={order.stage} />
       </div>
 
-      {staff && order.stage === "Terminado" && (
-        <div className="col-span-2 mt-4">
-          <button type="button" disabled={busy}
-            onClick={() => patch({ stage: "Entregado" }, "Pedido entregado al cliente")}
-            className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-bold py-3 rounded-xl shadow-lg disabled:opacity-40 flex items-center justify-center gap-2"
-            data-testid="btn-close-order">
-            {busy && <Loader2 className="w-5 h-5 animate-spin" />}
-            Cerrar Orden y Entregar
-          </button>
-        </div>
-      )}
-
-      {/* ✅ BOTÓN REABRIR PEDIDO (solo Admin/Ventas, solo si está Entregado) */}
-      {staff && closed && (
-        <div className="col-span-2 mt-4">
-          <button type="button" disabled={busy}
-            onClick={reabrirPedido}
-            className="w-full bg-gradient-to-r from-amber-600 to-amber-500 text-black font-bold py-3 rounded-xl shadow-lg disabled:opacity-40 flex items-center justify-center gap-2"
-            data-testid="btn-reabrir-order">
-            {busy && <Loader2 className="w-5 h-5 animate-spin" />}
-            🔄 Reabrir Pedido (Volver a Ventas)
-          </button>
-          <p className="text-[10px] text-zinc-500 text-center mt-1">Solo Admin/Ventas pueden reabrir pedidos entregados</p>
-        </div>
-      )}
-
-      {dialog && (
-        <MotivoDialog kind={dialog} order={order} fixedTarget={repeatOrigin} busy={busy}
-          onClose={() => setDialog(null)}
-          onConfirm={dialog === "pausar" ? confirmarPausa : confirmarRepetir} />
-      )}
     </div>
   );
 };

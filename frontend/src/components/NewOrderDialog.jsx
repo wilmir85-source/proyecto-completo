@@ -4,21 +4,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, Image as ImageIcon, Camera, X, Route, AlertCircle } from "lucide-react";
+import { Plus, Image as ImageIcon, Camera, X } from "lucide-react";
 import { uploadOrderPhotos } from "@/components/OrderPhotos";
 import { RouteChain } from "@/components/RouteChain";
 import { ResinTag } from "@/components/ResinTag";
 import { toast } from "sonner";
-import { WORK_TYPES, METALS, PAY_METHODS, buildRoute, resinOf, toISO, apiError } from "@/lib/stages";
+import { METALS, PAY_METHODS, toISO, apiError } from "@/lib/stages";
+import { useWorkRoutes, GROUP_3D } from "@/lib/workRoutes";
 import { UserSelect } from "@/components/Selects";
 import { MoldPicker } from "@/components/MoldPicker";
 
 const EMPTY = {
   cliente: "", telefono_cliente: "", correo_cliente: "", descripcion: "", metal: "", peso_metal: "", piedra: "", cantidad_piedras: "",
   medida_talla: "", grabado: "", tipo_trabajo: "", precio: "", anticipo: "", metodo_pago_anticipo: "", fecha_entrega: "", asignado_a: "", notas: "",
-  proveedor: "", costo_estimado: "", fecha_llegada_estimada: "",
+  proveedor: "", costo_estimado: "", fecha_llegada_estimada: "", grupo: "", requiere_grabado: false, notas_grabado: "",
 };
-const CATEGORY = { stl: "Diseño", reparacion: "Reparación", grabado: "Grabado", importacion: "Importación de máquinas" };
 const inp = "bg-zinc-900 border-zinc-800";
 const selCls = "w-full h-12 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-base text-zinc-200";
 const photoBtn = "flex items-center justify-center gap-2 min-h-[52px] text-sm font-medium text-zinc-300 border border-dashed border-white/15 rounded-xl px-3 cursor-pointer hover:border-[#c5a572]/50 hover:text-amber-400 active:scale-[0.98] transition-all";
@@ -60,13 +60,13 @@ const Photos = ({ photos, setPhotos }) => {
   );
 };
 
-const RoutePreview = ({ code }) => {
-  const steps = buildRoute(code);
+const RoutePreview = ({ type }) => {
+  const steps = type?.steps;
   if (!steps) return <div className="text-sm text-zinc-400 bg-white/5 rounded-xl p-3" data-testid="route-preview-empty">Elige el tipo de trabajo para ver la ruta.</div>;
   return (
     <div className="space-y-2 bg-black/20 border border-[#c5a572]/25 rounded-xl p-3" data-testid="route-preview">
       <RouteChain steps={steps} testid="route-preview-chain" />
-      {resinOf(code) && <ResinTag resina={resinOf(code)} compact />}
+      {type.resina && <ResinTag resina={type.resina} compact />}
     </div>
   );
 };
@@ -88,29 +88,17 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
     setForm((f) => ({ ...f, cliente: name, telefono_cliente: c?.telefono || f.telefono_cliente, correo_cliente: c?.email || f.correo_cliente }));
   };
 
-  // ✅ Calcular ruta en vivo
-  const rutaPreview = useMemo(() => {
-    return buildRoute(form.tipo, form.es_castable, form.sub_tipo_3d || undefined);
-  }, [form.tipo, form.es_castable, form.sub_tipo_3d]);
-
-  // ✅ Determinar si debe mostrar campos de joyería
-  const mostrarCamposJoyeria = useMemo(() => {
-    if (form.tipo === "Fabricación") return true;
-    if (form.tipo === "Diseño con molde") {
-      return SUBTIPOS_JOYERIA.includes(form.sub_tipo_3d);
-    }
-    return false;
-  }, [form.tipo, form.sub_tipo_3d]);
-
-  // ✅ Determinar si debe mostrar selector de subtipo
-  const mostrarSubtipo = form.tipo === "Diseño con molde";
-
-  // ✅ Validación: si es "Diseño con molde", sub_tipo_3d es obligatorio
-  const subtipoRequerido = mostrarSubtipo && !form.sub_tipo_3d;
+  const routes = useWorkRoutes();
+  const type = routes.byCode(form.tipo_trabajo);
+  const subtypes = routes.types.filter((t) => t.group === GROUP_3D);
+  const pickGroup = (e) => {
+    const v = e.target.value;
+    setForm((f) => ({ ...f, grupo: v, tipo_trabajo: v === GROUP_3D ? "" : v, requiere_grabado: false, notas_grabado: "" }));
+  };
 
   const create = async () => {
     if (!form.cliente || !form.descripcion) return toast.error("Completa cliente y descripción");
-    if (!form.tipo_trabajo) return toast.error("Elige el tipo de trabajo");
+    if (!form.tipo_trabajo) return toast.error(form.grupo === GROUP_3D ? "Elige el tipo de Diseño 3D" : "Elige el tipo de trabajo");
     const anticipo = num(form.anticipo) || 0;
     const precio = num(form.precio) || 0;
     if (anticipo > 0 && precio <= 0) return toast.error("Pon el precio total para registrar un anticipo");
@@ -121,7 +109,8 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
       const match = clients.find((x) => x.nombre.toLowerCase() === form.cliente.trim().toLowerCase());
       const { data } = await api.post("/orders", {
         cliente: form.cliente.trim(), descripcion: form.descripcion.trim(), telefono_cliente: form.telefono_cliente, notas: form.notas,
-        tipo_trabajo: form.tipo_trabajo, tipo: CATEGORY[form.tipo_trabajo] || "Fabricación", stage: "Ventas",
+        tipo_trabajo: form.tipo_trabajo, tipo: type?.categoria || "Fabricación", stage: "Ventas",
+        ...(type?.grabado && form.requiere_grabado ? { requiere_grabado: true, notas_grabado: opt(form.notas_grabado) } : {}),
         metal: form.metal, piedra: form.piedra, peso_metal: num(form.peso_metal), cantidad_piedras: num(form.cantidad_piedras, true),
         correo_cliente: opt(form.correo_cliente), medida_talla: opt(form.medida_talla), grabado: opt(form.grabado),
         metodo_pago_anticipo: anticipo > 0 ? opt(form.metodo_pago_anticipo) : null, precio, anticipo,
@@ -180,11 +169,30 @@ export const NewOrderDialog = ({ users, onCreated, openSignal, onClosed }) => {
           </Group>
 
           <Group title="Tipo de trabajo">
-            <select value={form.tipo_trabajo} onChange={set("tipo_trabajo")} className={selCls} aria-label="Tipo de trabajo / Producto final" data-testid="select-order-tipo-trabajo">
-              <option value="">Elige el producto final…</option>
-              {WORK_TYPES.map((w) => <option key={w.code} value={w.code}>{w.label}</option>)}
+            <select value={form.grupo} onChange={pickGroup} className={selCls} aria-label="Tipo de trabajo / Producto final" data-testid="select-order-tipo-trabajo">
+              <option value="">Elige el tipo de trabajo…</option>
+              {routes.groups.map((t) => <option key={t.group || t.code} value={t.group || t.code}>{t.group || t.label}</option>)}
             </select>
-            <RoutePreview code={form.tipo_trabajo} />
+            {form.grupo === GROUP_3D && (
+              <select value={form.tipo_trabajo} onChange={set("tipo_trabajo")} className={selCls} aria-label="Tipo de Diseño 3D" data-testid="select-order-subtipo-3d">
+                <option value="">Elige el tipo de Diseño 3D…</option>
+                {subtypes.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}
+              </select>
+            )}
+            <RoutePreview type={type} />
+            {type?.grabado && (
+              <div className="space-y-2 rounded-xl border border-red-500/40 bg-red-500/5 p-3" data-testid="grabado-fields">
+                <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-zinc-200">
+                  <input type="checkbox" checked={form.requiere_grabado} onChange={(e) => setForm((f) => ({ ...f, requiere_grabado: e.target.checked }))}
+                    className="w-5 h-5 accent-red-500" data-testid="checkbox-requiere-grabado" />
+                  Requiere grabado láser
+                </label>
+                {form.requiere_grabado && (
+                  <Textarea placeholder="Qué se graba y dónde · ej. nombre por dentro del aro" value={form.notas_grabado} onChange={set("notas_grabado")}
+                    className={inp} data-testid="input-notas-grabado" />
+                )}
+              </div>
+            )}
             {form.tipo_trabajo === "importacion" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-blue-950/20 border border-blue-900/50 rounded-xl p-3" data-testid="import-fields">
                 <div className="sm:col-span-2 text-xs uppercase tracking-[0.2em] text-[#c5a572]">📦 Datos de la importación</div>

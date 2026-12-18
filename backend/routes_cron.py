@@ -3,7 +3,7 @@ import hmac
 import os
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Request, HTTPException
-from core import db, logger, now_iso, parse_dt, enrich_order, STAFF_ROLES
+from core import db, logger, now_iso, parse_dt, enrich_order, STAFF_ROLES, stage_depts
 from order_events import deliver_to
 from routes_orders import overdue_orders, step_label, my_depts, check_late_imports
 
@@ -114,7 +114,7 @@ async def run_overdue_summary():
         workers = await db.users.find({"role": {"$nin": list(STAFF_ROLES)}, "activo": {"$ne": False}}, {"_id": 0}).to_list(500)
         for u in workers:
             depts = my_depts(u)
-            mine = [o for o in orders if o.get("asignado_a") == u["id"] or o.get("stage") in depts]
+            mine = [o for o in orders if o.get("asignado_a") == u["id"] or (depts & set(stage_depts(o.get("stage"))))]
             if mine:
                 n = len(mine)
                 await deliver_to([u["id"]], "reporte", "Resumen de atrasos de hoy",

@@ -30,11 +30,10 @@ JWT_SECRET = os.environ["JWT_SECRET"]
 JWT_ALGO = "HS256"
 JWT_EXP_HOURS = 24 * 7
 
-# ✅ CORREGIDO: Agregadas las 6 etapas de importación
-STAGES = [
-    "Ventas", "Diseño 3D", "Ceras", "Inyección", "Vulcanizado", "Casting", "Terminado", "Entregado",
-    "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"
-]
+STAGES = ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Ceras e Inyección", "Ceras", "Inyección", "Vulcanizado", "Casting",
+          "Limado y Terminado", "Fabricación", "Grabado Láser", "Reparación", "Reparaciones", "Importación de máquinas",
+          "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente",
+          "Terminado", "Entregado"]
 ORDER_TYPES = ["Fabricación", "Diseño con molde", "Diseño solo cera", "STL", "Reparación", "Grabado", "Importación de máquinas", "Otro"]
           
 LEGACY_STAGES = {"3D": "Diseño 3D", "Láser": "Grabado Láser"}
@@ -137,16 +136,52 @@ def check_tipo(tipo):
         raise HTTPException(400, f"Tipo inválido. Opciones: {', '.join(ORDER_TYPES)}")
 
 
+# Mapa fijo de rutas por tipo de trabajo: código -> (etiqueta, cadena de etapas). El frontend lo lee de /api/work-routes.
 WORK_ROUTES = {
-    "stl": ("Solo archivo 3D (STL)", ["Ventas", "Diseño 3D", "Terminado", "Entregado"]),
-    "molde": ("Molde de hule", ["Ventas", "Diseño 3D", "Vulcanizado", "Terminado", "Entregado"]),
-    "ceras": ("Ceras (producción)", ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Terminado", "Entregado"]),
-    "fundicion": ("Joya por fundición directa (pieza única)", ["Ventas", "Diseño 3D", "Casting", "Fabricación", "Terminado", "Entregado"]),
-    "serie": ("Joya en serie (producción con molde)", ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Casting", "Fabricación", "Terminado", "Entregado"]),
-    "reparacion": ("Reparación", ["Ventas", "Reparaciones", "Terminado", "Entregado"]),
-    "grabado": ("Grabado láser", ["Ventas", "Grabado Láser", "Terminado", "Entregado"]),
+    "diseno_3d_stl": ("Archivo STL (envío digital)", ["Ventas", "Diseño 3D", "STL Terminado", "Entregado"]),
+    "diseno_3d_solo_cera": ("Diseño 3D solo cera", ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Vulcanizado", "Ceras e Inyección", "Terminado", "Entregado"]),
+    "diseno_3d_molde_cera": ("Diseño 3D molde con cera", ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Vulcanizado", "Ceras e Inyección", "Terminado", "Entregado"]),
+    "diseno_3d_resina_casteable": ("Diseño 3D Resina casteable", ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Terminado", "Entregado"]),
+    "diseno_3d_resina_estandar": ("Diseño 3D Resina estándar", ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Terminado", "Entregado"]),
+    "diseno_3d_personalizado": ("Diseño 3D personalizado para producción",
+                                ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Casting", "Limado y Terminado", "Terminado", "Entregado"]),
+    "ceras": ("Ceras", ["Ventas", "Ceras e Inyección", "Terminado", "Entregado"]),
+    "reparacion": ("Reparación", ["Ventas", "Reparación", "Terminado", "Entregado"]),
     "importacion": ("Importación de máquinas", ["Ventas", "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregado"]),
+    "vulcanizado": ("Vulcanizado", ["Ventas", "Vulcanizado", "Ceras e Inyección", "Terminado", "Entregado"]),
+    "grabado_laser": ("Grabado láser", ["Ventas", "Grabado Láser", "Terminado", "Entregado"]),
 }
+WORK_CATEGORY = {"diseno_3d_stl": "STL", "diseno_3d_solo_cera": "Diseño solo cera", "diseno_3d_molde_cera": "Diseño con molde",
+                 "diseno_3d_resina_casteable": "Diseño", "diseno_3d_resina_estandar": "Diseño", "diseno_3d_personalizado": "Fabricación",
+                 "ceras": "Fabricación", "reparacion": "Reparación", "importacion": "Importación de máquinas", "vulcanizado": "Fabricación",
+                 "grabado_laser": "Grabado"}
+GRABADO_TYPES = {"ceras", "vulcanizado", "diseno_3d_solo_cera", "diseno_3d_molde_cera", "diseno_3d_personalizado"}
+# Rutas anteriores: solo para pedidos viejos que no se pudieron migrar ("ruta manual"); no se ofrecen al crear.
+LEGACY_ROUTES = {
+    "stl": ("Solo archivo 3D (STL) · anterior", ["Ventas", "Diseño 3D", "Terminado", "Entregado"]),
+    "molde": ("Molde de hule · anterior", ["Ventas", "Diseño 3D", "Vulcanizado", "Terminado", "Entregado"]),
+    "ceras_legacy": ("Ceras (producción) · anterior", ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Terminado", "Entregado"]),
+    "fundicion": ("Joya por fundición directa · anterior", ["Ventas", "Diseño 3D", "Casting", "Fabricación", "Terminado", "Entregado"]),
+    "serie": ("Joya en serie · anterior", ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Casting", "Fabricación", "Terminado", "Entregado"]),
+    "grabado": ("Grabado láser · anterior", ["Ventas", "Grabado Láser", "Terminado", "Entregado"]),
+}
+OLD_ROUTE_STEPS = {"ceras": LEGACY_ROUTES["ceras_legacy"][1], "reparacion": ["Ventas", "Reparaciones", "Terminado", "Entregado"]}
+MIGRATE_CODES = {"molde": "diseno_3d_molde_cera", "ceras": "ceras", "fundicion": "diseno_3d_personalizado", "serie": "diseno_3d_personalizado",
+                 "stl": "diseno_3d_stl", "grabado": "grabado_laser", "reparacion": "reparacion"}
+MIGRATE_STAGES = {"Ceras": "Ceras e Inyección", "Inyección": "Ceras e Inyección", "Reparaciones": "Reparación", "Fabricación": "Limado y Terminado"}
+# Qué departamentos de usuario atienden cada etapa nueva (además del nombre exacto).
+STAGE_DEPTS = {"Ceras e Inyección": ["Ceras", "Inyección"], "Reparación": ["Reparaciones"], "Limado y Terminado": ["Fabricación"],
+               "Impresión": ["Diseño 3D"], "Impreso": ["Diseño 3D"]}
+
+
+def stage_depts(stage) -> list:
+    return [stage, *STAGE_DEPTS.get(stage, [])] if stage else []
+
+
+def route_def(code):
+    return WORK_ROUTES.get(code or "") or LEGACY_ROUTES.get(code or "")
+
+
 IMPORT_STEPS = {"Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)"}
 ROUTE_TAG_RX = re.compile(r"\[RUTA:[^\]]*\]\n?")
 
@@ -154,11 +189,11 @@ ROUTE_TAG_RX = re.compile(r"\[RUTA:[^\]]*\]\n?")
 def step_stage(step: str) -> str:
     if step in IMPORT_STEPS:
         return "Importación de máquinas"
-    return "Terminado" if step == "Lista en Taller" else step
+    return "Terminado" if step in ("Lista en Taller", "STL Terminado") else step
 
 
 def route_steps(o: dict):
-    r = WORK_ROUTES.get(o.get("tipo_trabajo") or "")
+    r = route_def(o.get("tipo_trabajo"))
     return r[1] if r else None
 
 
@@ -170,9 +205,10 @@ def current_step(o: dict, steps: list) -> int:
 
 
 def resin_of(code) -> Optional[str]:
-    if code == "fundicion":
+    if code in ("fundicion", "diseno_3d_resina_casteable", "diseno_3d_personalizado"):
         return "castable"
-    return "standard" if code in ("molde", "ceras", "serie") else None
+    return "standard" if code in ("molde", "ceras", "serie", "ceras_legacy", "diseno_3d_resina_estandar",
+                                  "diseno_3d_solo_cera", "diseno_3d_molde_cera") else None
 
 
 def with_route_tag(notas: str, steps: list) -> str:
@@ -184,7 +220,7 @@ def check_work_type(code):
         raise HTTPException(400, f"Tipo de trabajo inválido. Opciones: {', '.join(WORK_ROUTES)}")
 
 
-_NAMES = "|".join(re.escape(n) for n in sorted(set(STAGES) | IMPORT_STEPS | {"Lista en Taller"}, key=len, reverse=True))
+_NAMES = "|".join(re.escape(n) for n in sorted(set(STAGES) | IMPORT_STEPS | {"Lista en Taller", "STL Terminado"}, key=len, reverse=True))
 MOVE_RX = re.compile(rf"^(?:Movió de|🔄 Regresó de) ({_NAMES}) a ({_NAMES})(?::.*)?$")
 
 
@@ -251,7 +287,7 @@ def enrich_order(o: dict) -> dict:
         o.update({"paso": i, "ruta": steps, "ruta_etapas": [step_stage(s) for s in steps], "paso_actual": steps[i],
                   "siguiente_paso": steps[i + 1] if i + 1 < len(steps) else None,
                   "progreso": round(i / (len(steps) - 1) * 100), "resina": resin_of(o["tipo_trabajo"]),
-                  "tipo_trabajo_label": WORK_ROUTES[o["tipo_trabajo"]][0]})
+                  "tipo_trabajo_label": route_def(o["tipo_trabajo"])[0]})
     else:
         o["ruta"] = None
     return o
@@ -280,9 +316,8 @@ def can_work_on(user, order) -> bool:
     depto_usuario = user.get("departamento")
     if not depto_usuario:
         return False
-    if isinstance(depto_usuario, list):
-        return order.get("stage") in depto_usuario
-    return order.get("stage") == depto_usuario
+    mine = set(depto_usuario) if isinstance(depto_usuario, list) else {depto_usuario}
+    return bool(mine & set(stage_depts(order.get("stage"))))
 
 
 def public_user(u: dict) -> dict:

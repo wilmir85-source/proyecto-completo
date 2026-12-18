@@ -11,6 +11,7 @@ import { ResinTag } from "@/components/ResinTag";
 import { StageTimes } from "@/components/StageTimes";
 import { ImportTimeline, isImportOrder } from "@/components/ImportTimeline";
 import { ArrivalNotice } from "@/components/ArrivalNotice";
+import { stageDepts, useWorkRoutes } from "@/lib/workRoutes";
 import { OrderPayments } from "@/components/OrderPayments";
 import { OrderHistory } from "@/components/OrderHistory";
 import { PdfButton } from "@/components/PdfButton";
@@ -87,7 +88,9 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
   };
 
   const staff = ["admin", "ventas"].includes(user?.role);
-  const canEdit = !!order && (staff || order.asignado_a === user?.id || order.stage === user?.departamento);
+  const { stage_depts } = useWorkRoutes();
+  const myDepts = Array.isArray(user?.departamento) ? user.departamento : [user?.departamento].filter(Boolean);
+  const canEdit = !!order && (staff || order.asignado_a === user?.id || stageDepts(order.stage, stage_depts).some((d) => myDepts.includes(d)));
 
   const isEntregado = order?.stage === "Entregado";
   const isTerminado = order?.stage === "Terminado";
@@ -180,6 +183,12 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                   <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
                 </div>
 
+                {order.requiere_grabado && (
+                  <div className="rounded-xl border-2 border-red-600 bg-red-600/15 px-4 py-3" role="alert" data-testid="detail-grabado-alert">
+                    <div className="text-base font-extrabold uppercase tracking-wide text-red-500">⚠️ REQUIERE GRABADO LÁSER: dejar superficie lisa</div>
+                    {order.notas_grabado && <div className="text-sm text-red-300 mt-1 whitespace-pre-line">{order.notas_grabado}</div>}
+                  </div>
+                )}
                 <ClientSpecs order={order} />
                 <RouteBlock order={order} />
                 <Specs order={order} staff={staff} />
