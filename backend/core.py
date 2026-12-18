@@ -30,13 +30,32 @@ JWT_SECRET = os.environ["JWT_SECRET"]
 JWT_ALGO = "HS256"
 JWT_EXP_HOURS = 24 * 7
 
-# ✅ CORREGIDO: Agregadas las 6 etapas de importación
+# ============================================================
+# 🗺️ NUEVO MAPA DE RUTAS (según el flujo definido con el dueño)
+# ============================================================
+
+# Todas las etapas posibles en el sistema
 STAGES = [
-    "Ventas", "Diseño 3D", "Ceras", "Inyección", "Vulcanizado", "Casting", "Terminado", "Entregado",
-    "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"
+    # Etapas generales
+    "Ventas", "Diseño 3D", "Impresión", "Impreso", "Vulcanizado",
+    "Ceras e Inyección", "Casting", "Limado y Terminado",
+    "Reparación", "Grabado Láser",
+    "Terminado", "Entregado", "STL Terminado",
+    # Etapas de importación
+    "Comprada (USA)", "En Bodega USA", "En Vuelo a GT",
+    "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"
 ]
-ORDER_TYPES = ["Fabricación", "Diseño con molde", "Diseño solo cera", "STL", "Reparación", "Grabado", "Importación de máquinas", "Otro"]
-          
+
+# Tipos de trabajo que se muestran al crear una orden
+ORDER_TYPES = [
+    "Diseño 3D",
+    "Ceras",
+    "Reparación",
+    "Importación de máquinas",
+    "Vulcanizado",
+    "Grabado láser"
+]
+
 LEGACY_STAGES = {"3D": "Diseño 3D", "Láser": "Grabado Láser"}
 ROLES = ["admin", "ventas", "trabajador"]
 STAFF_ROLES = ("admin", "ventas")
@@ -52,9 +71,9 @@ cloudinary.config(
 
 APP_NAME = "jarvis-joyeria"
 ALLOWED_IMAGE_TYPES = {
-    "image/jpeg": "jpg", 
+    "image/jpeg": "jpg",
     "image/jpg": "jpg",
-    "image/png": "png", 
+    "image/png": "png",
     "image/webp": "webp",
     "image/heic": "heic",
     "image/heif": "heif"
@@ -85,7 +104,7 @@ def put_object(path: str, data: bytes, content_type: str) -> dict:
     try:
         public_id = path.rsplit('.', 1)[0] if '.' in path else path
         result = cloudinary.uploader.upload(
-            data, 
+            data,
             public_id=public_id,
             resource_type="auto",
             use_filename=True,
@@ -137,16 +156,67 @@ def check_tipo(tipo):
         raise HTTPException(400, f"Tipo inválido. Opciones: {', '.join(ORDER_TYPES)}")
 
 
+# ============================================================
+# 🗺️ RUTAS DE TRABAJO (cadenas por tipo/subtipo)
+# ============================================================
 WORK_ROUTES = {
-    "stl": ("Solo archivo 3D (STL)", ["Ventas", "Diseño 3D", "Terminado", "Entregado"]),
-    "molde": ("Molde de hule", ["Ventas", "Diseño 3D", "Vulcanizado", "Terminado", "Entregado"]),
-    "ceras": ("Ceras (producción)", ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Terminado", "Entregado"]),
-    "fundicion": ("Joya por fundición directa (pieza única)", ["Ventas", "Diseño 3D", "Casting", "Fabricación", "Terminado", "Entregado"]),
-    "serie": ("Joya en serie (producción con molde)", ["Ventas", "Diseño 3D", "Vulcanizado", "Inyección", "Casting", "Fabricación", "Terminado", "Entregado"]),
-    "reparacion": ("Reparación", ["Ventas", "Reparaciones", "Terminado", "Entregado"]),
-    "grabado": ("Grabado láser", ["Ventas", "Grabado Láser", "Terminado", "Entregado"]),
-    "importacion": ("Importación de máquinas", ["Ventas", "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregado"]),
+    # ---------- DISEÑO 3D (6 subtipos) ----------
+    "diseno_3d_stl": (
+        "Archivo STL (envío digital)",
+        ["Ventas", "Diseño 3D", "STL Terminado", "Entregado"]
+    ),
+    "diseno_3d_solo_cera": (
+        "Diseño 3D solo cera",
+        ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Vulcanizado", "Ceras e Inyección", "Terminado", "Entregado"]
+    ),
+    "diseno_3d_molde_cera": (
+        "Diseño 3D molde con cera",
+        ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Vulcanizado", "Ceras e Inyección", "Terminado", "Entregado"]
+    ),
+    "diseno_3d_resina_casteable": (
+        "Diseño 3D Resina casteable (entrega al cliente)",
+        ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Terminado", "Entregado"]
+    ),
+    "diseno_3d_resina_estandar": (
+        "Diseño 3D Resina estándar (entrega al cliente)",
+        ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Terminado", "Entregado"]
+    ),
+    "diseno_3d_personalizado": (
+        "Diseño 3D personalizado para producción",
+        ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Casting", "Limado y Terminado", "Terminado", "Entregado"]
+    ),
+
+    # ---------- CERAS ----------
+    "ceras": (
+        "Ceras",
+        ["Ventas", "Ceras e Inyección", "Terminado", "Entregado"]
+    ),
+
+    # ---------- REPARACIÓN ----------
+    "reparacion": (
+        "Reparación",
+        ["Ventas", "Reparación", "Terminado", "Entregado"]
+    ),
+
+    # ---------- IMPORTACIÓN (no se toca) ----------
+    "importacion": (
+        "Importación de máquinas",
+        ["Ventas", "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"]
+    ),
+
+    # ---------- VULCANIZADO ----------
+    "vulcanizado": (
+        "Vulcanizado",
+        ["Ventas", "Vulcanizado", "Ceras e Inyección", "Terminado", "Entregado"]
+    ),
+
+    # ---------- GRABADO LÁSER ----------
+    "grabado_laser": (
+        "Grabado láser",
+        ["Ventas", "Grabado Láser", "Terminado", "Entregado"]
+    ),
 }
+
 IMPORT_STEPS = {"Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)"}
 ROUTE_TAG_RX = re.compile(r"\[RUTA:[^\]]*\]\n?")
 
@@ -170,9 +240,9 @@ def current_step(o: dict, steps: list) -> int:
 
 
 def resin_of(code) -> Optional[str]:
-    if code == "fundicion":
+    if code == "diseno_3d_personalizado":
         return "castable"
-    return "standard" if code in ("molde", "ceras", "serie") else None
+    return "standard" if code in ("diseno_3d_molde_cera", "diseno_3d_solo_cera", "diseno_3d_resina_estandar") else None
 
 
 def with_route_tag(notas: str, steps: list) -> str:
@@ -215,8 +285,7 @@ def stage_times(o: dict) -> list:
 
 
 def due_status(order) -> str:
-    # 2. TANTO "Terminado" COMO "Entregado" YA NO CUENTAN COMO ATRASADOS
-    if order.get("stage") in ["Terminado", "Entregado"]:
+    if order.get("stage") in ["Terminado", "Entregado", "Entregada al Cliente"]:
         return "terminado"
     d = parse_dt(order.get("fecha_entrega"))
     if not d:
