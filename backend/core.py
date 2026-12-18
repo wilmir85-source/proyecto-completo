@@ -30,12 +30,19 @@ JWT_SECRET = os.environ["JWT_SECRET"]
 JWT_ALGO = "HS256"
 JWT_EXP_HOURS = 24 * 7
 
-STAGES = ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Ceras e Inyección", "Ceras", "Inyección", "Vulcanizado", "Casting",
-          "Limado y Terminado", "Fabricación", "Grabado Láser", "Reparación", "Reparaciones", "Importación de máquinas",
-          "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente",
-          "Terminado", "Entregado"]
-ORDER_TYPES = ["Fabricación", "Diseño con molde", "Diseño solo cera", "STL", "Reparación", "Grabado", "Importación de máquinas", "Otro", "Diseño"]
-          
+STAGES = [
+    "Ventas", "Diseño 3D", "Impresión", "Impreso", "Ceras e Inyección", "Ceras", "Inyección",
+    "Vulcanizado", "Casting", "Limado y Terminado", "Fabricación", "Grabado Láser",
+    "Reparación", "Reparaciones", "Importación de máquinas",
+    "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)",
+    "Lista en Taller", "Entregada al Cliente",
+    "Terminado", "Entregado", "STL Terminado"
+]
+ORDER_TYPES = [
+    "Fabricación", "Diseño con molde", "Diseño solo cera", "STL",
+    "Reparación", "Grabado", "Importación de máquinas", "Otro", "Diseño"
+]
+
 LEGACY_STAGES = {"3D": "Diseño 3D", "Láser": "Grabado Láser"}
 ROLES = ["admin", "ventas", "trabajador"]
 STAFF_ROLES = ("admin", "ventas")
@@ -51,9 +58,9 @@ cloudinary.config(
 
 APP_NAME = "jarvis-joyeria"
 ALLOWED_IMAGE_TYPES = {
-    "image/jpeg": "jpg", 
+    "image/jpeg": "jpg",
     "image/jpg": "jpg",
-    "image/png": "png", 
+    "image/png": "png",
     "image/webp": "webp",
     "image/heic": "heic",
     "image/heif": "heif"
@@ -84,7 +91,7 @@ def put_object(path: str, data: bytes, content_type: str) -> dict:
     try:
         public_id = path.rsplit('.', 1)[0] if '.' in path else path
         result = cloudinary.uploader.upload(
-            data, 
+            data,
             public_id=public_id,
             resource_type="auto",
             use_filename=True,
@@ -147,15 +154,20 @@ WORK_ROUTES = {
                                 ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Casting", "Limado y Terminado", "Terminado", "Entregado"]),
     "ceras": ("Ceras", ["Ventas", "Ceras e Inyección", "Terminado", "Entregado"]),
     "reparacion": ("Reparación", ["Ventas", "Reparación", "Terminado", "Entregado"]),
-    "importacion": ("Importación de máquinas", ["Ventas", "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregado"]),
+    "importacion": ("Importación de máquinas", [
+        "Ventas", "Comprada (USA)", "En Bodega USA", "En Vuelo a GT",
+        "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"
+    ]),
     "vulcanizado": ("Vulcanizado", ["Ventas", "Vulcanizado", "Ceras e Inyección", "Terminado", "Entregado"]),
     "grabado_laser": ("Grabado láser", ["Ventas", "Grabado Láser", "Terminado", "Entregado"]),
     "fabricacion": ("Fabricación (molde existente)", ["Ventas", "Ceras e Inyección", "Casting", "Limado y Terminado", "Terminado", "Entregado"]),
 }
-WORK_CATEGORY = {"diseno_3d_stl": "STL", "diseno_3d_solo_cera": "Diseño solo cera", "diseno_3d_molde_cera": "Diseño con molde",
-                 "diseno_3d_resina_casteable": "Diseño", "diseno_3d_resina_estandar": "Diseño", "diseno_3d_personalizado": "Fabricación",
-                 "ceras": "Fabricación", "reparacion": "Reparación", "importacion": "Importación de máquinas", "vulcanizado": "Fabricación",
-                 "grabado_laser": "Grabado", "fabricacion": "Fabricación"}
+WORK_CATEGORY = {
+    "diseno_3d_stl": "STL", "diseno_3d_solo_cera": "Diseño solo cera", "diseno_3d_molde_cera": "Diseño con molde",
+    "diseno_3d_resina_casteable": "Diseño", "diseno_3d_resina_estandar": "Diseño", "diseno_3d_personalizado": "Fabricación",
+    "ceras": "Fabricación", "reparacion": "Reparación", "importacion": "Importación de máquinas", "vulcanizado": "Fabricación",
+    "grabado_laser": "Grabado", "fabricacion": "Fabricación"
+}
 GRABADO_TYPES = {"ceras", "vulcanizado", "diseno_3d_solo_cera", "diseno_3d_molde_cera", "diseno_3d_personalizado"}
 # Rutas anteriores: solo para pedidos viejos que no se pudieron migrar ("ruta manual"); no se ofrecen al crear.
 LEGACY_ROUTES = {
@@ -167,12 +179,47 @@ LEGACY_ROUTES = {
     "grabado": ("Grabado láser · anterior", ["Ventas", "Grabado Láser", "Terminado", "Entregado"]),
 }
 OLD_ROUTE_STEPS = {"ceras": LEGACY_ROUTES["ceras_legacy"][1], "reparacion": ["Ventas", "Reparaciones", "Terminado", "Entregado"]}
-MIGRATE_CODES = {"molde": "diseno_3d_molde_cera", "ceras": "ceras", "fundicion": "diseno_3d_personalizado", "serie": "diseno_3d_personalizado",
-                 "stl": "diseno_3d_stl", "grabado": "grabado_laser", "reparacion": "reparacion"}
-MIGRATE_STAGES = {"Ceras": "Ceras e Inyección", "Inyección": "Ceras e Inyección", "Reparaciones": "Reparación", "Fabricación": "Limado y Terminado"}
+MIGRATE_CODES = {
+    "molde": "diseno_3d_molde_cera", "ceras": "ceras", "fundicion": "diseno_3d_personalizado",
+    "serie": "diseno_3d_personalizado", "stl": "diseno_3d_stl", "grabado": "grabado_laser",
+    "reparacion": "reparacion"
+}
+MIGRATE_STAGES = {
+    "Ceras": "Ceras e Inyección", "Inyección": "Ceras e Inyección",
+    "Reparaciones": "Reparación", "Fabricación": "Limado y Terminado"
+}
 # Qué departamentos de usuario atienden cada etapa nueva (además del nombre exacto).
-STAGE_DEPTS = {"Ceras e Inyección": ["Ceras", "Inyección"], "Reparación": ["Reparaciones"], "Limado y Terminado": ["Fabricación"],
-               "Impresión": ["Diseño 3D"], "Impreso": ["Diseño 3D"]}
+STAGE_DEPTS = {
+    "Ceras e Inyección": ["Ceras", "Inyección"], "Reparación": ["Reparaciones"],
+    "Limado y Terminado": ["Fabricación"], "Impresión": ["Diseño 3D"], "Impreso": ["Diseño 3D"]
+}
+
+LABEL_TO_CODE = {
+    "Archivo STL (envío digital)": "diseno_3d_stl",
+    "Diseño 3D solo cera": "diseno_3d_solo_cera",
+    "Diseño 3D molde con cera": "diseno_3d_molde_cera",
+    "Diseño 3D Resina casteable": "diseno_3d_resina_casteable",
+    "Resina casteable": "diseno_3d_resina_casteable",
+    "Diseño 3D Resina estándar": "diseno_3d_resina_estandar",
+    "Resina estándar": "diseno_3d_resina_estandar",
+    "Diseño 3D personalizado para producción": "diseno_3d_personalizado",
+    "Personalizado para producción": "diseno_3d_personalizado",
+    "Ceras": "ceras",
+    "Reparación": "reparacion",
+    "Importación de máquinas": "importacion",
+    "Vulcanizado": "vulcanizado",
+    "Grabado láser": "grabado_laser",
+    "Fabricación": "fabricacion",
+    "Fabricación (molde existente)": "fabricacion",
+}
+
+
+def normalize_type_code(tipo: Optional[str]) -> str:
+    if not tipo:
+        return ""
+    if tipo in WORK_ROUTES or tipo in LEGACY_ROUTES:
+        return tipo
+    return LABEL_TO_CODE.get(tipo, tipo)
 
 
 def stage_depts(stage) -> list:
@@ -180,7 +227,8 @@ def stage_depts(stage) -> list:
 
 
 def route_def(code):
-    return WORK_ROUTES.get(code or "") or LEGACY_ROUTES.get(code or "")
+    norm = normalize_type_code(code)
+    return WORK_ROUTES.get(norm) or LEGACY_ROUTES.get(norm)
 
 
 IMPORT_STEPS = {"Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)"}
@@ -206,10 +254,13 @@ def current_step(o: dict, steps: list) -> int:
 
 
 def resin_of(code) -> Optional[str]:
+    code = normalize_type_code(code)
     if code in ("fundicion", "diseno_3d_resina_casteable", "diseno_3d_personalizado"):
         return "castable"
-    return "standard" if code in ("molde", "ceras", "serie", "ceras_legacy", "diseno_3d_resina_estandar",
-                                  "diseno_3d_solo_cera", "diseno_3d_molde_cera") else None
+    return "standard" if code in (
+        "molde", "ceras", "serie", "ceras_legacy", "diseno_3d_resina_estandar",
+        "diseno_3d_solo_cera", "diseno_3d_molde_cera"
+    ) else None
 
 
 def with_route_tag(notas: str, steps: list) -> str:
@@ -217,6 +268,7 @@ def with_route_tag(notas: str, steps: list) -> str:
 
 
 def check_work_type(code):
+    code = normalize_type_code(code)
     if code is not None and code not in WORK_ROUTES:
         raise HTTPException(400, f"Tipo de trabajo inválido. Opciones: {', '.join(WORK_ROUTES)}")
 
@@ -248,7 +300,10 @@ def stage_times(o: dict) -> list:
         totals[stage] = totals.get(stage, 0) + max((now - start).total_seconds(), 0)
     order_seen.append(stage)
     seen = list(dict.fromkeys(order_seen))
-    return [{"etapa": s, "dias": round(totals.get(s, 0) / 86400, 1), "actual": s == o.get("stage") and s != "Entregado"} for s in seen if s in totals]
+    return [
+        {"etapa": s, "dias": round(totals.get(s, 0) / 86400, 1), "actual": s == o.get("stage") and s != "Entregado"}
+        for s in seen if s in totals
+    ]
 
 
 def due_status(order) -> str:
@@ -285,10 +340,14 @@ def enrich_order(o: dict) -> dict:
     steps = route_steps(o)
     if steps:
         i = current_step(o, steps)
-        o.update({"paso": i, "ruta": steps, "ruta_etapas": [step_stage(s) for s in steps], "paso_actual": steps[i],
-                  "siguiente_paso": steps[i + 1] if i + 1 < len(steps) else None,
-                  "progreso": round(i / (len(steps) - 1) * 100), "resina": resin_of(o["tipo_trabajo"]),
-                  "tipo_trabajo_label": route_def(o["tipo_trabajo"])[0]})
+        o.update({
+            "paso": i, "ruta": steps, "ruta_etapas": [step_stage(s) for s in steps],
+            "paso_actual": steps[i],
+            "siguiente_paso": steps[i + 1] if i + 1 < len(steps) else None,
+            "progreso": round(i / (len(steps) - 1) * 100),
+            "resina": resin_of(o.get("tipo_trabajo")),
+            "tipo_trabajo_label": route_def(o.get("tipo_trabajo"))[0]
+        })
     else:
         o["ruta"] = None
     return o
@@ -338,8 +397,10 @@ def verify_password(p: str, h: str) -> bool:
 
 
 def create_token(user_id: str) -> str:
-    payload = {"sub": user_id, "type": "access",
-               "exp": datetime.now(timezone.utc) + timedelta(hours=JWT_EXP_HOURS)}
+    payload = {
+        "sub": user_id, "type": "access",
+        "exp": datetime.now(timezone.utc) + timedelta(hours=JWT_EXP_HOURS)
+    }
     return pyjwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGO)
 
 
