@@ -5,12 +5,12 @@ App de gestión de pedidos para joyería: React + FastAPI + MongoDB. Workers pro
 en un flujo de etapas por tipo de trabajo.
 
 ## Stack
-- Frontend: React CRA/CRACO, Tailwind, shadcn/ui
+- Frontend: React CRA/CRACO, Tailwind, shadcn/ui, ThemeContext (manual + auto)
 - Backend: FastAPI (backend/server.py + routes_*.py)
 - DB: MongoDB via MONGO_URL / DB_NAME
 - Notifications: Web Push (VAPID), Emergent email (Resend)
 - PDF: reportlab (routes_pdf.py)
-- Crons: .emergent/crons.yml
+- Crons: .emergent/crons.yml (overdue 8AM, pausas cada hora, semanal lunes 8AM)
 
 ## Reglas sagradas (nunca violar)
 1. Botón maestro "Cerrar orden y entregar al cliente" siempre visible para admin/ventas
@@ -20,76 +20,63 @@ en un flujo de etapas por tipo de trabajo.
 5. No romper App.js
 
 ## WORK_ROUTES (backend/core.py — única fuente de verdad)
-```python
-WORK_ROUTES = {
-  "diseno_3d_stl": ("Archivo STL", ["Ventas","Diseño 3D","STL Terminado","Entregado"]),
-  "diseno_3d_solo_cera": ("Diseño 3D solo cera", [..., "Vulcanizado","Ceras e Inyección","Terminado","Entregado"]),
-  "diseno_3d_molde_cera": ("Diseño 3D molde con cera", [..., "Vulcanizado","Ceras e Inyección","Terminado","Entregado"]),
-  "diseno_3d_resina_casteable": ("Resina casteable", ["Ventas","Diseño 3D","Impresión","Impreso","Terminado","Entregado"]),
-  "diseno_3d_resina_estandar": ("Resina estándar", [...]),
-  "diseno_3d_personalizado": ("Personalizado", [...,"Casting","Limado y Terminado","Terminado","Entregado"]),
-  "ceras": ("Ceras", ["Ventas","Ceras e Inyección","Terminado","Entregado"]),
-  "reparacion": ("Reparación", ["Ventas","Reparación","Terminado","Entregado"]),
-  "importacion": ("Importación máquinas", ["Ventas","Comprada (USA)","En Bodega USA","En Vuelo a GT","En Aduana (GT)","Lista en Taller","Entregado"]),
-  "vulcanizado": ("Vulcanizado", ["Ventas","Vulcanizado","Ceras e Inyección","Terminado","Entregado"]),
-  "grabado_laser": ("Grabado láser", ["Ventas","Grabado Láser","Terminado","Entregado"]),
-}
-GRABADO_TYPES = {"ceras","vulcanizado","diseno_3d_solo_cera","diseno_3d_molde_cera","diseno_3d_personalizado"}
-```
+- diseno_3d_stl, diseno_3d_solo_cera, diseno_3d_molde_cera, diseno_3d_resina_casteable
+- diseno_3d_resina_estandar, diseno_3d_personalizado, ceras, reparacion
+- importacion, vulcanizado, grabado_laser, fabricacion
+GRABADO_TYPES = ceras, vulcanizado, diseno_3d_solo_cera, diseno_3d_molde_cera, diseno_3d_personalizado
 
 ## Archivos clave
-- `backend/core.py` — WORK_ROUTES, STAGES, ORDER_TYPES, utilidades globales
+- `backend/core.py` — WORK_ROUTES, STAGES, ORDER_TYPES (incluye "Diseño")
 - `backend/routes_orders.py` — CRUD pedidos, advance_order, migrate_work_types
-- `backend/routes_auth.py` — auth JWT, seed_admin, forgot/reset password, admin reset temp password
+- `backend/routes_auth.py` — auth JWT, seed_admin, forgot/reset password, POST /users/{id}/reset-password
 - `backend/routes_pdf.py` — generación PDF con alerta roja si requiere_grabado
+- `backend/routes_cron.py` — crons + GET/POST /api/reminders + log_reminder_sent()
 - `backend/routes_notifications.py` — push web, inbox
-- `backend/routes_cron.py` — overdue summaries
-- `frontend/src/components/NewOrderDialog.jsx` — crear pedido, subtipo 3D, grabado UI
-- `frontend/src/components/OrderWork.jsx` — panel trabajador, StaffFields, Ceras notes banner, grabado edit
+- `frontend/src/context/ThemeContext.jsx` — toggle manual con localStorage + auto time-based
+- `frontend/src/pages/Dashboard.jsx` — Spotify-style sections: En Proceso, widget reminder
+- `frontend/src/pages/Recordatorios.jsx` — historial de recordatorios, envío manual
+- `frontend/src/components/NewOrderDialog.jsx` — crear pedido, subtipo 3D, grabado UI, fabricacion
+- `frontend/src/components/OrderWork.jsx` — panel trabajador, ceras notes banner, grabado edit
 - `frontend/src/components/WorkActions.jsx` — botones etapa: avanzar, pausar, repetir
-- `frontend/src/components/OrderDetail.jsx` — detalle, alerta roja grabado, botón maestro cerrar
-- `frontend/src/pages/Equipo.jsx` — admin reset password button + modal temp password
+- `frontend/src/components/OrderDetail.jsx` — detalle, alerta roja grabado, botón maestro
+- `frontend/src/pages/Equipo.jsx` — reset password button + modal temp password
 - `frontend/src/pages/Tablero.jsx` — kanban dinámico, ocultar vacías (desktop + mobile)
 - `frontend/src/lib/workRoutes.js` — useWorkRoutes(), GROUP_3D
 - `frontend/src/lib/stages.js` — STAGES, STAGE_STYLES, ORDER_TYPES
+- `frontend/src/lib/nav.js` — ítem Recordatorios (admin/ventas)
 
 ## Implementado (Diciembre 2026)
 
-### PARTE 1 — Mapa de rutas (backend/core.py) ✅
-- WORK_ROUTES con 11 tipos de trabajo
-- ORDER_TYPES incluye "Diseño" (fix para diseno_3d_resina_*)
+### PARTE 1 — Log de Recordatorios
+- Backend: log_reminder_sent() en routes_cron.py, collection reminder_logs
+- GET /api/reminders — historial (admin/ventas)
+- POST /api/reminders/send — disparo manual + log
+- run_overdue_summary(triggered_by) y run_pause_reminders() registran envíos
+- Recordatorios.jsx: página completa con expand/collapse por registro
+- Widget en Dashboard: "Último recordatorio · X pedidos · Próximo: 8:00 AM"
 
-### PARTE 2 — Dropdowns dependientes del tipo ✅
-- NewOrderDialog: grupo → subtipo 3D → tipo_trabajo final
-- OrderWork: dropdown etapa dinámico desde order.ruta
-- Tablero: columnas dinámicas, ocultar vacías aplica a desktop y mobile
-- Chips de navegación: solo etapas con pedidos
+### PARTE 2 — UI/UX
+- ThemeContext: toggle manual funcional (localStorage), auto time-based como fallback
+- Dashboard: sección "En Proceso Ahora" (Spotify-style scroll horizontal), reminder widget
+- index.css: .card-hover, .btn-press, .animate-zoom-in, .nav-active-dot
+- Tablero: columnas dinámicas, chips solo etapas con pedidos
 
-### PARTE 3 — Alerta roja grabado láser ✅
-- NewOrderDialog: checkbox "Requiere grabado láser" + textarea notas_grabado (condicional)
-- OrderDetail: alerta roja (ya existía desde sesión anterior)
-- PDF (routes_pdf.py): bloque rojo prominente si requiere_grabado=true
+### Tipos de trabajo y grabado
+- 12 tipos en WORK_ROUTES incluyendo "fabricacion" (molde existente)
+- Alerta roja grabado en OrderDetail, PDF, NewOrderDialog
+- Notas en grande para Ceras e Inyección + fabricacion
+- Botones Pausar/Repetir en WorkActions
 
-### PARTE 4 — Notas visibles en Ceras ✅
-- OrderWork: banner dorado al inicio del panel cuando stage="Ceras e Inyección"
-
-### PARTE 5 — Botones Casting / Limado ✅
-- WorkActions.jsx: Pausar (abre modal motivo) y Repetir (regresa etapa anterior) existen para todas las etapas
-- Banner amarillo "DETENIDO" si order.pausa existe
-
-### PARTE 6 — Reset contraseña ✅
+### Auth y equipo
+- Equipo: "Resetear contraseña" → temp password 8 chars → modal
+- POST /api/users/{id}/reset-password (admin only)
 - Login: "¿Olvidaste tu contraseña?" → RecuperarPassword.jsx
-- Backend: POST /auth/forgot-password, POST /auth/reset-password
-- Equipo: botón "Resetear contraseña" por usuario → genera 8 chars aleatorios → muestra en modal
-- Backend: POST /api/users/{id}/reset-password (admin only)
 
-### PARTE 7 — Migración pedidos viejos ✅
-- migrate_work_types() en routes_orders.py, llamado en startup via server.py
-- Legacy: stl→diseno_3d_stl, molde→diseno_3d_molde_cera, etc.
-- Fallback: pedidos sin ruta muestran "Progreso manual"
+### Migración
+- migrate_work_types() en routes_orders.py, corrida al startup
 
 ## Pendiente / Backlog
-- Verificar entrega real de email de recuperación (recipient admin no configurado)
-- Validar que `password_temporal: True` dispare cambio obligatorio en próximo login
-- Push notifications: suscripción de browser expirada (410 Gone) = comportamiento esperado
-- Producción: branch fix-notas-v2 → merge a main
+- Email de recuperación (recipient admin no configurado)
+- password_temporal: forzar cambio en próximo login
+- Push notifications: renovar suscripción expirada (410 Gone normal)
+- Merge fix-notas-v2 → main
