@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { DUE_STYLES, fmtDate } from "@/lib/stages";
+import { DUE_STYLES, fmtDate, displayStage } from "@/lib/stages";
 import { DueBadge, StageBadge, Avatar } from "@/components/Badges";
 import { Siren } from "lucide-react";
 
@@ -17,15 +17,19 @@ export const AttentionList = ({ orders }) => {
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
         {urgent.slice(0, 8).map((o) => (
-          <Link to={`/pedidos?pedido=${o.id}`} key={o.id} className={`flex items-center gap-3 rounded-2xl border px-3 min-h-[56px] py-2.5 hover:bg-white/5 transition-colors ${DUE_STYLES[o.estado_entrega].card}`} data-testid={`attention-${o.id}`}>
-            <span className={`w-2 h-2 rounded-full shrink-0 ${DUE_STYLES[o.estado_entrega].dot}`} />
-            <div className="flex-1 min-w-0">
-              <div className="text-sm truncate">{o.cliente} <span className="text-zinc-400">· {o.descripcion}</span></div>
-              <div className="text-xs text-zinc-400 mt-0.5">{fmtDate(o.fecha_entrega)}</div>
+          <Link to={`/pedidos?pedido=${o.id}`} key={o.id} className={`flex flex-col gap-2 rounded-2xl border px-3.5 py-3 hover:bg-white/5 transition-colors ${DUE_STYLES[o.estado_entrega].card}`} data-testid={`attention-${o.id}`}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-base font-bold break-words leading-snug" data-testid={`attention-client-${o.id}`}>{o.cliente}</div>
+                {o.descripcion && <div className="text-sm text-zinc-400 truncate">{o.descripcion}</div>}
+              </div>
+              <span className="text-sm font-semibold tnum whitespace-nowrap text-zinc-300 shrink-0 pt-0.5" data-testid={`attention-date-${o.id}`}>{fmtDate(o.fecha_entrega, { day: "numeric", month: "short" })}</span>
             </div>
-            <StageBadge stage={o.stage} />
-            {o.asignado_nombre && <Avatar name={o.asignado_nombre} />}
-            <DueBadge status={o.estado_entrega} />
+            <div className="flex flex-wrap items-center gap-2">
+              <StageBadge stage={displayStage(o)} />
+              <DueBadge status={o.estado_entrega} />
+              {o.asignado_nombre && <Avatar name={o.asignado_nombre} />}
+            </div>
           </Link>
         ))}
       </div>

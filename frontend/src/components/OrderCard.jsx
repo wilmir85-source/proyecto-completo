@@ -66,7 +66,7 @@ export const OrderCard = ({ order: o, canEdit, canDelete, onOpen, onMove, onDele
     )}
     {o.ruta ? (
       <div className="mt-3 space-y-1" data-testid={`route-progress-${o.id}`}>
-        <div className="text-xs text-zinc-300 font-medium">{o.progreso}% - {o.paso_actual}</div>
+        <div className="text-xs text-zinc-300 font-semibold tnum">{o.progreso}% - {o.paso_actual}</div>
         <ProgressBar value={o.progreso} />
       </div>
     ) : o.progreso > 0 && <div className="mt-3"><ProgressBar value={o.progreso} /></div>}
@@ -82,7 +82,7 @@ export const OrderCard = ({ order: o, canEdit, canDelete, onOpen, onMove, onDele
         {o.asignado_nombre && <Avatar name={o.asignado_nombre} />}
         {["atrasado", "por_vencer"].includes(o.estado_entrega)
           ? <DueBadge status={o.estado_entrega} testid={`due-${o.id}`} />
-          : <span className="text-sm md:text-xs text-zinc-400 flex items-center gap-1 truncate"><Clock className="w-3 h-3 text-[#c5a572]" />{o.fecha_entrega ? fmtDate(o.fecha_entrega, { day: "numeric", month: "short" }) : "sin fecha"}</span>}
+          : <span className="text-sm md:text-xs font-medium text-zinc-300 flex items-center gap-1 whitespace-nowrap"><Clock className="w-3 h-3 text-[#c5a572]" />{o.fecha_entrega ? fmtDate(o.fecha_entrega, { day: "numeric", month: "short" }) : "sin fecha"}</span>}
       </div>
       {canEdit && (
         <div onClick={(e) => e.stopPropagation()}>

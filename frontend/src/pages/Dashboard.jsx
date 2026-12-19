@@ -3,10 +3,11 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import {
   ShoppingBag, AlertTriangle, Clock, Hammer, ListChecks,
-  ArrowRight, ChevronRight, Bell, Send,
+  ArrowRight, ChevronRight, Bell, Send, Plane,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { STAGES, STAGE_STYLES } from "@/lib/stages";
+import { BOARD_STAGES, STAGE_STYLES, IMPORT_FLOW, isImport, isOpen, filterOrders, displayStage, stageStyleOf } from "@/lib/stages";
+import { canSeeImports } from "@/lib/nav";
 import { AttentionList } from "@/components/AttentionList";
 import { DashboardCharts } from "@/components/DashboardCharts";
 import { StuckBoard } from "@/components/StageTimes";
@@ -27,11 +28,6 @@ const relTime = (iso) => {
   return new Date(iso).toLocaleString("es", { weekday: "short", hour: "2-digit", minute: "2-digit" });
 };
 
-const canWork = (user, o) =>
-  ["admin", "ventas"].includes(user?.role) ||
-  o.asignado_a === user?.id ||
-  o.stage === user?.departamento;
-
 const DUE = {
   atrasado:  { dot: "bg-red-500",     text: "text-red-400",     label: "Atrasado" },
   por_vencer:{ dot: "bg-amber-500",   text: "text-amber-400",   label: "Por vencer" },
@@ -42,7 +38,8 @@ const DUE = {
 const OrderRow = ({ order: o }) => {
   const dueKey = o.estado_entrega || (o.fecha_entrega ? "al_dia" : "sin_fecha");
   const due = DUE[dueKey] || DUE.sin_fecha;
-  const stageClr = STAGE_STYLES[o.stage]?.chip || "bg-zinc-800/60 text-zinc-300 border-zinc-700";
+  const label = displayStage(o);
+  const stageClr = stageStyleOf(label)?.chip || "bg-zinc-800/60 text-zinc-300 border-zinc-700";
 
   return (
     <Link
@@ -67,16 +64,16 @@ const OrderRow = ({ order: o }) => {
       </div>
 
       {/* Stage badge (hidden on mobile) */}
-      <span className={`hidden sm:inline-block text-xs px-2.5 py-1 rounded-full border font-semibold shrink-0 ${stageClr}`}>
-        {o.stage}
+      <span className={`hidden sm:inline-block text-xs px-2.5 py-1 rounded-full border font-semibold whitespace-nowrap shrink-0 ${stageClr}`}>
+        {label}
       </span>
 
       {/* Due date status */}
-      <div className={`flex items-center gap-1.5 text-xs font-medium shrink-0 ${due.text}`}>
+      <div className={`flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${due.text}`}>
         <span className={`w-2 h-2 rounded-full shrink-0 ${due.dot}`} />
         <span className="hidden md:inline">{due.label}</span>
         {o.fecha_entrega && (
-          <span className="hidden lg:inline text-zinc-500 ml-1">
+          <span className="hidden lg:inline text-zinc-400 ml-1">
             {new Date(o.fecha_entrega).toLocaleDateString("es", { day: "numeric", month: "short" })}
           </span>
         )}
@@ -109,14 +106,16 @@ export default function Dashboard() {
   }, [isAdminVentas]);
 
   // --- Filter derivations ---
-  const activeOrders = allOrders.filter((o) => !o.is_archived && o.stage !== "Entregado");
-  const atrasados = activeOrders.filter((o) => o.estado_entrega === "atrasado");
-  const porVencer = activeOrders.filter((o) => o.estado_entrega === "por_vencer");
-  const mine = activeOrders.filter((o) => canWork(user, o));
+  const activeOrders = filterOrders(allOrders, "open", user);
+  const atrasados = filterOrders(allOrders, "late", user);
+  const porVencer = filterOrders(allOrders, "soon", user);
+  const mine = filterOrders(allOrders, "mine", user);
+  const imports = activeOrders.filter(isImport);
+  const importStep = (o) => o.paso_actual || IMPORT_FLOW[0];
 
   const baseList =
-    activeFilter === "atrasados" ? atrasados
-    : activeFilter === "por_vencer" ? porVencer
+    activeFilter === "late" ? atrasados
+    : activeFilter === "soon" ? porVencer
     : activeFilter === "mine" ? mine
     : activeOrders;
 
@@ -130,8 +129,8 @@ export default function Dashboard() {
   });
 
   const listLabel =
-    activeFilter === "atrasados" ? "Pedidos atrasados"
-    : activeFilter === "por_vencer" ? "Pedidos por vencer"
+    activeFilter === "late" ? "Pedidos atrasados"
+    : activeFilter === "soon" ? "Pedidos por vencer"
     : activeFilter === "mine" ? "Mis trabajos"
     : "Pedidos en proceso";
 
@@ -163,13 +162,13 @@ export default function Dashboard() {
         />
         <StatCard
           icon={AlertTriangle} label="Atrasados" value={atrasados.length}
-          tone="danger" active={activeFilter === "atrasados"}
-          onClick={() => toggleFilter("atrasados")} testid="stat-overdue"
+          tone="danger" active={activeFilter === "late"}
+          onClick={() => toggleFilter("late")} testid="stat-overdue"
         />
         <StatCard
           icon={Clock} label="Vencen en 48 h" value={porVencer.length}
-          tone="warning" active={activeFilter === "por_vencer"}
-          onClick={() => toggleFilter("por_vencer")} testid="stat-soon"
+          tone="warning" active={activeFilter === "soon"}
+          onClick={() => toggleFilter("soon")} testid="stat-soon"
         />
         <StatCard
           icon={Hammer} label="Mis trabajos" value={mine.length}
@@ -219,6 +218,30 @@ export default function Dashboard() {
             <Send className="w-3.5 h-3.5" /> Ver historial
           </Link>
         </div>
+      )}
+
+      {/* Importaciones (USA → GT) */}
+      {imports.length > 0 && (
+        <section className="card-glass rounded-2xl p-5 md:p-6" data-testid="imports-block">
+          <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Plane className="w-5 h-5 text-[#c5a572]" />
+              <h2 className="font-display text-xl text-stone-900 dark:text-white">Importaciones (USA → GT)</h2>
+              <span className="text-sm font-semibold tnum text-stone-500 dark:text-zinc-400">({imports.length})</span>
+            </div>
+            {canSeeImports(user) && <Link to="/importaciones" className="btn-soft flex items-center gap-1.5 text-xs min-h-[40px] px-4 rounded-xl font-semibold" data-testid="link-importaciones">
+              Ver importaciones <ArrowRight className="w-3.5 h-3.5" />
+            </Link>}
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
+            {IMPORT_FLOW.map((step) => (
+              <div key={step} className={`rounded-2xl border p-3 ${STAGE_STYLES["Importación de máquinas"].chip}`} data-testid={`import-step-count-${step}`}>
+                <div className="text-xs font-bold uppercase tracking-wide leading-tight">{step}</div>
+                <div className="font-display text-3xl mt-1 tnum">{imports.filter((o) => importStep(o) === step).length}</div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* BLOQUE 2 — Lista de pedidos (filtrable) */}
@@ -285,7 +308,7 @@ export default function Dashboard() {
                 </Link>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-3">
-                {STAGES.map((s) => (
+                {BOARD_STAGES.map((s) => (
                   <Link
                     key={s}
                     to={`/pedidos?stage=${s}`}
@@ -293,7 +316,7 @@ export default function Dashboard() {
                     data-testid={`stage-count-${s}`}
                   >
                     <div className="text-xs uppercase tracking-wider font-semibold opacity-90 leading-tight">{s}</div>
-                    <div className="font-display text-4xl mt-2">{stats?.pedidos_por_etapa?.[s] ?? 0}</div>
+                    <div className="font-display text-4xl mt-2 tnum">{stats?.pedidos_por_etapa?.[s] ?? 0}</div>
                   </Link>
                 ))}
               </div>
@@ -367,13 +390,13 @@ function StatCard({ icon: Icon, label, value, tone = "default", active, onClick,
           <Icon className="w-5 h-5" strokeWidth={1.5} />
         </span>
         {active && (
-          <span className="text-[9px] text-[#c5a572] font-bold uppercase tracking-widest leading-none pt-1">
+          <span className="text-[11px] text-[#c5a572] font-extrabold uppercase tracking-widest leading-none pt-1">
             Filtrando
           </span>
         )}
       </div>
-      <div className="font-display text-5xl text-gold-gradient leading-none">{value}</div>
-      <div className="text-sm text-stone-600 dark:text-zinc-300 mt-2 font-medium leading-tight">{label}</div>
+      <div className="font-display text-5xl text-gold-gradient leading-none tnum">{value}</div>
+      <div className="text-sm text-stone-700 dark:text-zinc-200 mt-2 font-semibold leading-tight">{label}</div>
     </button>
   );
 }

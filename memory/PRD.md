@@ -107,3 +107,8 @@ GRABADO_TYPES = ceras, vulcanizado, diseno_3d_solo_cera, diseno_3d_molde_cera, d
 - password_temporal: forzar cambio en próximo login
 - Push notifications: renovar suscripción expirada (410 Gone normal)
 - Merge fix-notas-v2 → main
+
+## 2026-12 · Ajustes UI móvil (solo frontend)
+- Fuente Plus Jakarta Sans + tabular-nums; badges/etiquetas más grandes y legibles; fechas en una sola línea (fmtDate 24h).
+- Dashboard: bloque "Importaciones (USA → GT)" por paso real; "Por etapa" sin "Importación de máquinas"; filtros compartidos en stages.js (filterOrders/isOpen/displayStage).
+- AttentionList apilada (nombre completo + fecha compacta; badges con wrap). OrderDetail: "Ruta de estaciones" con paso actual. Tablero: filtros unificados y "Ocultar vacías" respetado.

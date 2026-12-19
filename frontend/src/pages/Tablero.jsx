@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { STAGES, STAGE_STYLES, apiError } from "@/lib/stages";
+import { STAGES, STAGE_STYLES, apiError, filterOrders, canWorkOn } from "@/lib/stages";
 import { useAuth } from "@/context/AuthContext";
 import { useUsers } from "@/hooks/useUsers";
 import { OrderDetail } from "@/components/OrderDetail";
@@ -11,7 +11,7 @@ import { NewOrderDialog } from "@/components/NewOrderDialog";
 import { useFinishOrder } from "@/components/FinishOrderDialog";
 import { User, AlertTriangle, Clock, EyeOff, Eye } from "lucide-react";
 
-const canWork = (user, o) => ["admin", "ventas"].includes(user?.role) || o.asignado_a === user?.id || o.stage === user?.departamento;
+const canWork = canWorkOn;
 
 // ---- Vista móvil: lista vertical por etapa ----
 const DESKTOP_Q = "(min-width: 768px)";
@@ -166,21 +166,19 @@ export default function Tablero() {
     } catch (e) { toast.error(apiError(e)); }
   };
 
-  const lateOrders = orders.filter((o) => o.estado_entrega === "atrasado");
-  const soonOrders = orders.filter((o) => o.estado_entrega === "por_vencer");
-  
-  const displayOrders = orders.filter((o) => {
-    if (filterMode === "late") return o.estado_entrega === "atrasado";
-    if (filterMode === "soon") return o.estado_entrega === "por_vencer";
-    if (filterMode === "mine") return canWork(user, o);
-    return true;
-  });
+  const lateOrders = filterOrders(orders, "late", user);
+  const soonOrders = filterOrders(orders, "soon", user);
+  const displayOrders = filterOrders(orders, filterMode, user);
 
   // Columnas dinámicas: solo etapas que tienen pedidos (en el filtro actual)
   const stagesWithOrders = STAGES.filter((s) => displayOrders.some((o) => o.stage === s));
   const mobileStages = hideEmpty ? stagesWithOrders : STAGES;
   const desktopDisplayStages = hideEmpty ? stagesWithOrders : STAGES;
   const chipStages = stagesWithOrders; // chips de navegación: solo etapas con pedidos
+
+  useEffect(() => {
+    if (hideEmpty && stagesWithOrders.length && !stagesWithOrders.includes(activeStage)) setActiveStage(stagesWithOrders[0]);
+  }, [hideEmpty, filterMode, orders]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scrollToStage = (stageName) => {
     setActiveStage(stageName);
@@ -290,7 +288,7 @@ export default function Tablero() {
                     <span className={`w-2 h-2 rounded-full ${a.bar}`} />
                     <span className={`font-display text-sm uppercase tracking-widest ${a.text}`}>{stage}</span>
                   </div>
-                  <span className="text-sm bg-white/5 px-2 py-0.5 rounded-full text-zinc-400 font-mono">{list.length}</span>
+                  <span className="text-sm font-semibold bg-white/5 px-2 py-0.5 rounded-full text-zinc-300 font-mono">{list.length}</span>
                 </div>
                 
                 <div className="flex-1 overflow-y-auto touch-pan-y space-y-4 pt-4 pr-1 pb-10 scrollbar-thin">

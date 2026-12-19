@@ -1,7 +1,7 @@
-import { DUE_STYLES, PAY_STYLES, STAGE_STYLES } from "@/lib/stages";
+import { DUE_STYLES, PAY_STYLES, stageStyleOf } from "@/lib/stages";
 import { AlertTriangle, Clock } from "lucide-react";
 
-const base = "inline-flex items-center gap-1 text-xs uppercase tracking-wider px-2 py-0.5 rounded border whitespace-nowrap";
+const base = "inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide px-2.5 py-1 rounded border whitespace-nowrap";
 
 export const DueBadge = ({ status, testid }) => {
   const s = DUE_STYLES[status] || DUE_STYLES.sin_fecha;
@@ -15,7 +15,7 @@ export const PayBadge = ({ status, testid }) => {
 };
 
 export const StageBadge = ({ stage }) => (
-  <span className={`${base} ${STAGE_STYLES[stage]?.chip}`}>{stage}</span>
+  <span className={`${base} ${stageStyleOf(stage)?.chip}`}>{stage}</span>
 );
 
 export const Avatar = ({ name, className = "" }) => (

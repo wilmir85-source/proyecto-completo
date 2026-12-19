@@ -72,7 +72,7 @@ export const toLocalInput = (iso) => {
   const d = new Date(iso);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
-export const fmtDate = (iso, opts = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) =>
+export const fmtDate = (iso, opts = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }) =>
   iso ? new Date(iso).toLocaleString("es", opts) : "—";
 
 export const waPhone = (phone, cc = "") => {
@@ -98,6 +98,26 @@ export const apiError = (e, fallback = "Ocurrió un error") => {
 // Las rutas por tipo de trabajo vienen del backend: ver lib/workRoutes.js
 const IMPORT_STEPS = ["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)"];
 export const stepStage = (s) => (IMPORT_STEPS.includes(s) ? "Importación de máquinas" : ["Lista en Taller", "STL Terminado"].includes(s) ? "Terminado" : s);
+
+export const IMPORT_STAGE = "Importación de máquinas";
+export const IMPORT_FLOW = [...IMPORT_STEPS, "Lista en Taller"];
+export const BOARD_STAGES = STAGES.filter((s) => s !== IMPORT_STAGE);
+export const isImport = (o) => o?.tipo_trabajo === "importacion" || o?.tipo === IMPORT_STAGE;
+// Etapa a mostrar: en importaciones, el paso real (Comprada, En Vuelo…) en vez de "Importación de máquinas"
+export const displayStage = (o) => (isImport(o) && o.paso_actual && o.stage !== "Entregado" ? o.paso_actual : o.stage);
+export const stageStyleOf = (s) => STAGE_STYLES[s] || (IMPORT_FLOW.includes(s) ? STAGE_STYLES[IMPORT_STAGE] : undefined);
+
+// Filtros compartidos por Inicio, Pedidos y "¿Dónde se atoran?"
+export const isOpen = (o) => !o.is_archived && o.stage !== "Entregado";
+export const canWorkOn = (user, o) => ["admin", "ventas"].includes(user?.role) || o.asignado_a === user?.id || o.stage === user?.departamento;
+export const filterOrders = (orders, mode, user) => orders.filter((o) => {
+  if (mode === "all") return true;
+  if (!isOpen(o)) return false;
+  if (mode === "late") return o.estado_entrega === "atrasado";
+  if (mode === "soon") return o.estado_entrega === "por_vencer";
+  if (mode === "mine") return canWorkOn(user, o);
+  return true;
+});
 
 export const PAUSE_REASONS = ["Falta material", "Error en impresión 3D", "Falló fundición", "Falta piedra", "Esperando cliente", "Otro"];
 export const RETURN_REASONS = ["Pieza arruinada", "Falló fundición", "Cera dañada", "Molde dañado", "Error de diseño", "Se rompió al limar"];

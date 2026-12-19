@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { MoneyGate } from "@/lib/permissions";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { money, fmtDate } from "@/lib/stages";
+import { money, fmtDate, displayStage } from "@/lib/stages";
 import { useAuth } from "@/context/AuthContext";
 import { OrderPhotos } from "@/components/OrderPhotos";
 import { OrderWork } from "@/components/OrderWork";
@@ -49,7 +49,10 @@ const Specs = ({ order, staff }) => {
 
 const RouteBlock = ({ order }) => order.ruta ? (
   <div className="space-y-3 bg-black/20 border border-white/5 rounded-xl p-3" data-testid="detail-route">
-    <div className="text-xs uppercase tracking-widest text-zinc-400">{order.tipo_trabajo_label}</div>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <div className="text-sm font-bold uppercase tracking-wide text-zinc-200" data-testid="detail-route-label">Ruta de estaciones · {order.tipo_trabajo_label}</div>
+      {order.paso_actual && <div className="text-sm font-semibold text-[#c5a572] tnum whitespace-nowrap" data-testid="detail-route-current">Ahora: {order.paso_actual} ({(order.paso ?? 0) + 1}/{order.ruta.length})</div>}
+    </div>
     <RouteChain steps={order.ruta} current={order.paso} testid="detail-route-chain" />
     {order.resina && order.ruta.includes("Diseño 3D") && (
       <div className={order.stage === "Diseño 3D" ? "" : "opacity-70"}>
@@ -197,9 +200,9 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
 
               <div className="space-y-4 min-w-0">
                 <div className="flex flex-wrap gap-2 items-center">
-                  <StageBadge stage={order.stage} />
+                  <StageBadge stage={displayStage(order)} />
                   <DueBadge status={order.estado_entrega} testid="detail-due-status" />
-                  <span className="text-xs text-zinc-400">Entrega: <span className="text-zinc-200">{fmtDate(order.fecha_entrega)}</span></span>
+                  <span className="text-sm font-medium text-zinc-300 whitespace-nowrap tnum">Entrega: <span className="text-zinc-100 font-semibold">{fmtDate(order.fecha_entrega)}</span></span>
                 </div>
 
                 {order.requiere_grabado && (
