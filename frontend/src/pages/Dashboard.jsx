@@ -5,12 +5,13 @@ import {
   ShoppingBag, AlertTriangle, Clock, Hammer, ListChecks,
   ArrowRight, ChevronRight, Bell, Send, Plane,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
-import { BOARD_STAGES, STAGE_STYLES, IMPORT_FLOW, isImport, isOpen, filterOrders, displayStage, stageStyleOf } from "@/lib/stages";
+import { Link } from "react-router-dom";
+import { BOARD_STAGES, STAGE_STYLES, IMPORT_FLOW, isImport, filterOrders, displayStage, stageStyleOf } from "@/lib/stages";
 import { canSeeImports } from "@/lib/nav";
 import { AttentionList } from "@/components/AttentionList";
 import { DashboardCharts } from "@/components/DashboardCharts";
 import { StuckBoard } from "@/components/StageTimes";
+import { QuickLinks } from "@/components/QuickLinks";
 
 const eyebrow = "text-xs uppercase tracking-[0.2em] text-stone-500 dark:text-zinc-400 mb-1";
 
@@ -86,12 +87,10 @@ const OrderRow = ({ order: o }) => {
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [allOrders, setAllOrders] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [lastReminder, setLastReminder] = useState(null);
-  const [activeFilter, setActiveFilter] = useState(null);
   const isAdminVentas = ["admin", "ventas"].includes(user?.role);
 
   useEffect(() => {
@@ -113,13 +112,7 @@ export default function Dashboard() {
   const imports = activeOrders.filter(isImport);
   const importStep = (o) => o.paso_actual || IMPORT_FLOW[0];
 
-  const baseList =
-    activeFilter === "late" ? atrasados
-    : activeFilter === "soon" ? porVencer
-    : activeFilter === "mine" ? mine
-    : activeOrders;
-
-  const sortedOrders = [...baseList].sort((a, b) => {
+  const sortedOrders = [...activeOrders].sort((a, b) => {
     const ord = { atrasado: 0, por_vencer: 1, al_dia: 2, sin_fecha: 3 };
     const sa = ord[a.estado_entrega] ?? 3;
     const sb = ord[b.estado_entrega] ?? 3;
@@ -127,14 +120,6 @@ export default function Dashboard() {
     if (a.fecha_entrega && b.fecha_entrega) return new Date(a.fecha_entrega) - new Date(b.fecha_entrega);
     return 0;
   });
-
-  const listLabel =
-    activeFilter === "late" ? "Pedidos atrasados"
-    : activeFilter === "soon" ? "Pedidos por vencer"
-    : activeFilter === "mine" ? "Mis trabajos"
-    : "Pedidos en proceso";
-
-  const toggleFilter = (key) => setActiveFilter((f) => (f === key ? null : key));
 
   return (
     <div className="p-4 md:p-8 lg:p-10 max-w-[1500px] space-y-8 md:space-y-10">
@@ -149,38 +134,19 @@ export default function Dashboard() {
           <span className="text-gold-gradient">{user?.name?.split(" ")[0]}</span>
         </h1>
         <p className="text-stone-500 dark:text-zinc-400 mt-2 text-sm">
-          Toca una tarjeta para filtrar los pedidos de abajo.
+          Toca una tarjeta para ir directo a esos pedidos.
         </p>
       </header>
 
+      <QuickLinks orders={allOrders} />
+
       {/* BLOQUE 1 — Stats (filter buttons) */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 md:gap-4" data-testid="stats-grid">
-        <StatCard
-          icon={ShoppingBag} label="Pedidos activos" value={activeOrders.length}
-          tone="default" active={activeFilter === "total"}
-          onClick={() => toggleFilter("total")} testid="stat-total"
-        />
-        <StatCard
-          icon={AlertTriangle} label="Atrasados" value={atrasados.length}
-          tone="danger" active={activeFilter === "late"}
-          onClick={() => toggleFilter("late")} testid="stat-overdue"
-        />
-        <StatCard
-          icon={Clock} label="Vencen en 48 h" value={porVencer.length}
-          tone="warning" active={activeFilter === "soon"}
-          onClick={() => toggleFilter("soon")} testid="stat-soon"
-        />
-        <StatCard
-          icon={Hammer} label="Mis trabajos" value={mine.length}
-          tone="success" active={activeFilter === "mine"}
-          onClick={() => toggleFilter("mine")} testid="stat-mine"
-        />
-        <StatCard
-          icon={ListChecks} label="Tareas pendientes"
-          value={stats?.tareas_pendientes ?? tasks.length}
-          tone="accent" active={false}
-          onClick={() => navigate("/tareas")} testid="stat-tasks"
-        />
+        <StatCard icon={ShoppingBag} label="Pedidos activos" value={activeOrders.length} tone="default" to="/pedidos?filter=activos" testid="stat-total" />
+        <StatCard icon={AlertTriangle} label="Atrasados" value={atrasados.length} tone="danger" to="/pedidos?filter=atrasados" testid="stat-overdue" />
+        <StatCard icon={Clock} label="Vencen en 48 h" value={porVencer.length} tone="warning" to="/pedidos?filter=por_vencer" testid="stat-soon" />
+        <StatCard icon={Hammer} label="Mis trabajos" value={mine.length} tone="success" to="/pedidos?filter=mine" testid="stat-mine" />
+        <StatCard icon={ListChecks} label="Tareas pendientes" value={stats?.tareas_pendientes ?? tasks.length} tone="accent" to="/tareas" testid="stat-tasks" />
       </div>
 
       {/* Reminder widget — admin/ventas only */}
@@ -248,35 +214,22 @@ export default function Dashboard() {
       <section data-testid="orders-list-section">
         <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
           <div>
-            <div className={eyebrow}>
-              {activeFilter ? "Filtrado activo" : "Vista general"}
-            </div>
-            <h2 className="font-display text-2xl text-stone-900 dark:text-white">{listLabel}</h2>
+            <div className={eyebrow}>Vista general</div>
+            <h2 className="font-display text-2xl text-stone-900 dark:text-white">Pedidos en proceso</h2>
           </div>
-          <div className="flex gap-2">
-            {activeFilter && (
-              <button
-                onClick={() => setActiveFilter(null)}
-                className="btn-soft flex items-center gap-1.5 text-xs min-h-[40px] px-4 rounded-xl font-medium"
-                data-testid="btn-clear-filter"
-              >
-                Ver todos <span className="text-[#c5a572] ml-0.5">×</span>
-              </button>
-            )}
-            <Link
-              to="/pedidos"
-              className="btn-soft flex items-center gap-1.5 text-xs min-h-[40px] px-4 rounded-xl font-medium"
-              data-testid="link-ver-tablero"
-            >
-              Tablero <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
+          <Link
+            to="/pedidos"
+            className="btn-soft flex items-center gap-1.5 text-xs min-h-[40px] px-4 rounded-xl font-medium"
+            data-testid="link-ver-tablero"
+          >
+            Tablero <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
 
         <div className="space-y-2">
           {sortedOrders.length === 0 ? (
             <div className="text-sm text-stone-500 dark:text-zinc-400 py-10 text-center">
-              No hay pedidos en esta categoría.
+              No hay pedidos en proceso.
             </div>
           ) : (
             sortedOrders.map((o) => <OrderRow key={o.id} order={o} />)
@@ -378,25 +331,21 @@ const TONES = {
   accent:  "from-cyan-100 to-cyan-200 text-cyan-800 dark:from-cyan-500/20 dark:to-cyan-500/5 dark:text-cyan-300",
 };
 
-function StatCard({ icon: Icon, label, value, tone = "default", active, onClick, testid }) {
+function StatCard({ icon: Icon, label, value, tone = "default", to, testid }) {
   return (
-    <button
-      onClick={onClick}
-      className={`card-glass p-4 md:p-5 w-full text-left group hover:-translate-y-0.5 active:scale-[0.98] transition-all rounded-2xl ${active ? "ring-2 ring-[#c5a572] border-[#c5a572]/60" : ""}`}
+    <Link
+      to={to}
+      className="card-glass p-4 md:p-5 w-full text-left group hover:-translate-y-0.5 active:scale-[0.98] transition-all rounded-2xl block"
       data-testid={testid}
     >
       <div className="flex items-start justify-between mb-3">
         <span className={`w-10 h-10 rounded-2xl bg-gradient-to-br flex items-center justify-center shadow-sm ${TONES[tone]}`}>
           <Icon className="w-5 h-5" strokeWidth={1.5} />
         </span>
-        {active && (
-          <span className="text-[11px] text-[#c5a572] font-extrabold uppercase tracking-widest leading-none pt-1">
-            Filtrando
-          </span>
-        )}
+        <ChevronRight className="w-5 h-5 text-stone-400 dark:text-zinc-500 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
       </div>
       <div className="font-display text-5xl text-gold-gradient leading-none tnum">{value}</div>
       <div className="text-sm text-stone-700 dark:text-zinc-200 mt-2 font-semibold leading-tight">{label}</div>
-    </button>
+    </Link>
   );
 }

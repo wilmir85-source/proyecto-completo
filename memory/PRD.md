@@ -112,3 +112,7 @@ GRABADO_TYPES = ceras, vulcanizado, diseno_3d_solo_cera, diseno_3d_molde_cera, d
 - Fuente Plus Jakarta Sans + tabular-nums; badges/etiquetas más grandes y legibles; fechas en una sola línea (fmtDate 24h).
 - Dashboard: bloque "Importaciones (USA → GT)" por paso real; "Por etapa" sin "Importación de máquinas"; filtros compartidos en stages.js (filterOrders/isOpen/displayStage).
 - AttentionList apilada (nombre completo + fecha compacta; badges con wrap). OrderDetail: "Ruta de estaciones" con paso actual. Tablero: filtros unificados y "Ocultar vacías" respetado.
+
+## 2026-12 · Tarjetas como enlaces + accesos directos (frontend)
+- Dashboard: tarjetas navegan a /pedidos?filter=activos|atrasados|por_vencer|mine y /tareas; sin "FILTRANDO".
+- Nuevo QuickLinks (Principal, Importaciones, etapas de WORK_ROUTES → /pedidos?stage=…). Tablero acepta filter=mine|activos y fuerza la etapa pedida aunque esté vacía.

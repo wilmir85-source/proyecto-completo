@@ -132,6 +132,8 @@ export default function Tablero() {
 
     if (filterParam === "atrasados") setFilterMode("late");
     else if (filterParam === "por_vencer") setFilterMode("soon");
+    else if (filterParam === "mine") setFilterMode("mine");
+    else if (filterParam === "activos") setFilterMode("open");
     
     if (stageParam) {
       setActiveStage(stageParam);
@@ -171,7 +173,8 @@ export default function Tablero() {
   const displayOrders = filterOrders(orders, filterMode, user);
 
   // Columnas dinámicas: solo etapas que tienen pedidos (en el filtro actual)
-  const stagesWithOrders = STAGES.filter((s) => displayOrders.some((o) => o.stage === s));
+  const forcedStage = searchParams.get("stage");
+  const stagesWithOrders = STAGES.filter((s) => s === forcedStage || displayOrders.some((o) => o.stage === s));
   const mobileStages = hideEmpty ? stagesWithOrders : STAGES;
   const desktopDisplayStages = hideEmpty ? stagesWithOrders : STAGES;
   const chipStages = stagesWithOrders; // chips de navegación: solo etapas con pedidos
@@ -221,6 +224,9 @@ export default function Tablero() {
           </button>
           <button onClick={() => setFilterMode("all")} className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap transition-colors ${filterMode === "all" ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572]/50" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"}`}>
             Todos
+          </button>
+          <button onClick={() => setFilterMode("open")} data-testid="filter-open" className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap transition-colors ${filterMode === "open" ? "bg-[#c5a572]/20 text-[#c5a572] border-[#c5a572]/50" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"}`}>
+            Activos
           </button>
           <button onClick={() => setFilterMode("mine")} className={`min-h-[44px] px-4 rounded-full text-sm font-medium border whitespace-nowrap flex items-center gap-1.5 transition-colors ${filterMode === "mine" ? "bg-blue-500/20 text-blue-400 border-blue-500/50" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"}`}>
             <User className="w-3 h-3" /> Mis pedidos
