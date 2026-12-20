@@ -183,3 +183,34 @@ export function displayStage(order) {
   }
   return raw;
 }
+export function filterOrders(orders = [], filter = null, search = "") {
+  if (!Array.isArray(orders)) return [];
+  const q = String(search || "").trim().toLowerCase();
+
+  let stageFilter = "";
+  let queryFromFilter = "";
+
+  if (typeof filter === "string") {
+    if (filter !== "all" && filter !== "Todos") stageFilter = filter;
+  } else if (filter && typeof filter === "object") {
+    stageFilter = filter.stage || filter.etapa || "";
+    queryFromFilter = String(filter.q || filter.search || filter.query || "").trim().toLowerCase();
+  }
+
+  const needle = q || queryFromFilter;
+
+  return orders.filter((o) => {
+    if (!o) return false;
+    const currentStage = o.stage || o.etapa || "";
+    if (stageFilter && currentStage !== stageFilter) return false;
+    if (!needle) return true;
+    const haystack = [
+      o.codigo, o.code, o.cliente, o.client_name, o.nombre,
+      o.tipo_trabajo, o.metal, o.stage, o.etapa, o.notas,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(needle);
+  });
+}
