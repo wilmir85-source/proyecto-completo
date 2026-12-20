@@ -214,3 +214,6 @@ export function filterOrders(orders = [], filter = null, search = "") {
     return haystack.includes(needle);
   });
 }
+
+export const IMPORT_FLOW = typeof IMPORT_STAGES !== "undefined" ? IMPORT_STAGES : ["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"];
+export const BOARD_STAGES = typeof DEPARTMENTS !== "undefined" ? DEPARTMENTS : STAGES;
