@@ -217,3 +217,13 @@ export function filterOrders(orders = [], filter = null, search = "") {
 
 export const IMPORT_FLOW = typeof IMPORT_STAGES !== "undefined" ? IMPORT_STAGES : ["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"];
 export const BOARD_STAGES = typeof DEPARTMENTS !== "undefined" ? DEPARTMENTS : STAGES;
+
+export const isImport = (order) => {
+  if (!order) return false;
+  const stage = order.stage || order.etapa || "";
+  return (
+    order.tipo_trabajo === "importacion" ||
+    order.tipo === "Importación de máquinas" ||
+    IMPORT_STAGES.includes(stage)
+  );
+};
