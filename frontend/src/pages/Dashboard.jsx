@@ -138,7 +138,7 @@ export default function Dashboard() {
         </p>
       </header>
 
-      <QuickLinks orders={allOrders} />
+      <QuickLinks />
 
       {/* BLOQUE 1 — Stats (filter buttons) */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 md:gap-4" data-testid="stats-grid">
