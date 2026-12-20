@@ -155,3 +155,22 @@ export const stageOptions = (order, staff) => {
   const canDeliver = staff && (order?.stage === "Terminado" || order?.stage === "Entregado" || order?.stage === "Entregada al Cliente" || !order?.ruta_etapas);
   return canDeliver ? opts : opts.filter((s) => s !== "Entregado" && s !== "Entregada al Cliente");
 };
+const STAGE_STYLE_MAP = {
+  "Importación de máquinas": {
+    chip: "bg-amber-500/15 text-amber-300 border-amber-500/40",
+  },
+  "Terminado": {
+    chip: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
+  },
+  "Ventas": {
+    chip: "bg-[#c5a572]/15 text-[#c5a572] border-[#c5a572]/40",
+  },
+};
+
+export function stageStyleOf(stage) {
+  if (!stage) return null;
+  if (STAGE_STYLE_MAP[stage]) return STAGE_STYLE_MAP[stage];
+  return {
+    chip: "bg-zinc-800/60 text-zinc-300 border-zinc-700",
+  };
+}
