@@ -23,7 +23,7 @@ export const uploadOrderPhotos = async (orderId, files) => {
 export const OrderPhotos = ({ order, onChange, readOnly }) => {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
-  const [preview, setPreview] = useState(null); // ✅ Ahora guarda el ÍNDICE numérico
+  const [preview, setPreview] = useState(null);
   const [zoom, setZoom] = useState(false);
   const [origin, setOrigin] = useState("50% 50%");
   const fotos = order.fotos || [];
@@ -45,15 +45,28 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
     } catch (e) { toast.error(e.response?.data?.detail || "No se pudo eliminar la foto"); }
   };
 
-  const getDownloadUrl = (f) => {
-    const url = fileUrl(f.path, f.url);
-    if (url.includes("cloudinary.com")) {
-      return url.replace("/upload/", "/upload/fl_attachment/");
+  // ✅ NUEVA FUNCIÓN: descarga real de imagen (funciona en PC y móvil)
+  const descargarFoto = async (f) => {
+    try {
+      const url = fileUrl(f.path, f.url);
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = f.nombre || `foto-${order.id}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+      toast.success("Foto descargada");
+    } catch (e) {
+      console.error("Error al descargar:", e);
+      toast.error("No se pudo descargar. Abriendo en nueva pestaña...");
+      window.open(fileUrl(f.path, f.url), "_blank");
     }
-    return url;
   };
 
-  // ✅ Navegación con teclado y reset de zoom
   useEffect(() => {
     if (preview === null) return;
     setZoom(false);
@@ -100,7 +113,7 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
               src={fileUrl(f.path, f.url)} 
               alt={f.nombre} 
               className="w-full h-full object-cover cursor-zoom-in" 
-              onClick={() => setPreview(i)} // ✅ Ahora pasa el ÍNDICE numérico
+              onClick={() => setPreview(i)}
               data-testid="order-photo-img" 
             />
             {!readOnly && (
@@ -136,14 +149,12 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
         data-testid="input-photo-file" 
       />
 
-      {/* ✅ VISOR CORREGIDO: ahora funciona correctamente */}
       {cur && createPortal(
         <div
           data-testid="photo-preview"
           className="fixed inset-0 z-[999] bg-black/95 backdrop-blur-sm flex flex-col items-center justify-center p-4"
           onClick={() => setPreview(null)}
         >
-          {/* Imagen principal */}
           <div className="flex-1 flex items-center justify-center w-full max-h-[80vh]">
             <div className="overflow-hidden rounded-xl border border-white/10 relative">
               <img
@@ -159,9 +170,7 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
             </div>
           </div>
 
-          {/* Controles inferiores */}
           <div className="flex flex-col items-center gap-4 mt-4" onClick={(e) => e.stopPropagation()}>
-            {/* Contador y zoom */}
             <div className="text-sm text-zinc-300 flex items-center gap-4">
               <span className="font-mono bg-zinc-800 px-3 py-1 rounded-full">{preview + 1} / {fotos.length}</span>
               <button 
@@ -173,16 +182,14 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
               </button>
             </div>
 
-            {/* Botones de acción */}
             <div className="flex gap-3 justify-center flex-wrap">
-              <a 
-                href={getDownloadUrl(cur)} 
-                target="_blank" 
-                rel="noopener noreferrer"
+              {/* ✅ BOTÓN CORREGIDO: ahora descarga la imagen real */}
+              <button 
+                onClick={() => descargarFoto(cur)}
                 className="flex items-center gap-2 px-5 py-2.5 bg-[#c5a572] hover:bg-[#b08d5b] text-black font-bold rounded-lg transition-colors text-sm"
               >
                 <Download className="w-4 h-4" /> Descargar
-              </a>
+              </button>
               <button 
                 onClick={() => setPreview(null)}
                 className="flex items-center gap-2 px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded-lg transition-colors text-sm"
@@ -192,7 +199,6 @@ export const OrderPhotos = ({ order, onChange, readOnly }) => {
             </div>
           </div>
 
-          {/* ✅ Flechas de navegación (solo si hay más de 1 foto) */}
           {fotos.length > 1 && (
             <>
               <button
