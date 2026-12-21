@@ -11,7 +11,6 @@ export const ORDER_TYPES = [
   "Vulcanizado", "Grabado láser", "Fabricación",
 ];
 
-// Sub-opciones de "Diseño 3D" (códigos espejo del backend WORK_ROUTES)
 export const SUBTIPOS_DISENO = [
   { value: "diseno_3d_stl", label: "Archivo STL (envío digital)" },
   { value: "diseno_3d_solo_cera", label: "Solo cera (va a Inyección)" },
@@ -100,7 +99,6 @@ export const apiError = (e, fallback = "Ocurrió un error") => {
   return String(d);
 };
 
-// ---- Rutas fijas por tipo de trabajo (espejo EXACTO de backend/core.py WORK_ROUTES) ----
 export const WORK_TYPES = [
   { code: "diseno_3d_stl", label: "Archivo STL (envío digital)", steps: ["Ventas", "Diseño 3D", "STL Terminado", "Entregado"] },
   { code: "diseno_3d_solo_cera", label: "Diseño 3D solo cera", steps: ["Ventas", "Diseño 3D", "Impresión", "Impreso", "Vulcanizado", "Ceras e Inyección", "Terminado", "Entregado"] },
@@ -116,9 +114,7 @@ export const WORK_TYPES = [
   { code: "importacion", label: "Importación de máquinas", steps: ["Ventas", "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"] },
 ];
 
-export const IMPORT_STAGES = ["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"];
 const IMPORT_STEPS = ["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)"];
-export const WORK_STAGES = STAGES.filter((s) => !IMPORT_STAGES.includes(s));
 export const stepStage = (s) => (IMPORT_STEPS.includes(s) ? "Importación de máquinas" : s === "Lista en Taller" ? "Terminado" : s);
 export const buildRoute = (code) => WORK_TYPES.find((w) => w.code === code)?.steps || null;
 export const getOrderRoute = (order) => order?.ruta || buildRoute(order?.tipo_trabajo);
@@ -132,7 +128,6 @@ export const RETURN_REASONS = ["Pieza arruinada", "Falló fundición", "Cera da�
 export const METALS = ["Oro 18k", "Oro 14k", "Oro 10k", "Plata 925", "Plata 950", "Bronce", "Cobre", "Otro"];
 export const PAY_METHODS = ["Efectivo", "Transferencia", "Tarjeta", "Otro"];
 
-// Etapas anteriores válidas para "Regresar" (sin Ventas) y la sugerida según dónde falló
 export const returnOptions = (route, idx) => route.slice(0, idx).filter((s) => s !== "Ventas");
 export const suggestReturn = (route, idx, motivo = "") => {
   const cur = route[idx];
@@ -147,7 +142,6 @@ export const suggestReturn = (route, idx, motivo = "") => {
   return opts[opts.length - 1] || null;
 };
 
-// Opciones del selector de etapa: con ruta, solo la actual y las siguientes
 export const stageOptions = (order, staff) => {
   const opts = order?.ruta_etapas
     ? [...new Set(order.ruta_etapas.slice(order.paso ?? 0))]
@@ -155,75 +149,64 @@ export const stageOptions = (order, staff) => {
   const canDeliver = staff && (order?.stage === "Terminado" || order?.stage === "Entregado" || order?.stage === "Entregada al Cliente" || !order?.ruta_etapas);
   return canDeliver ? opts : opts.filter((s) => s !== "Entregado" && s !== "Entregada al Cliente");
 };
-const STAGE_STYLE_MAP = {
-  "Importación de máquinas": {
-    chip: "bg-amber-500/15 text-amber-300 border-amber-500/40",
-  },
-  "Terminado": {
-    chip: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
-  },
-  "Ventas": {
-    chip: "bg-[#c5a572]/15 text-[#c5a572] border-[#c5a572]/40",
-  },
+
+// ===== FUNCIONES AUXILIARES PARA EL DASHBOARD =====
+// Las consume Dashboard.jsx: filterOrders, isImport, IMPORT_FLOW,
+// displayStage, stageStyleOf, BOARD_STAGES
+
+export const IMPORT_FLOW = [
+  "Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller",
+];
+
+const IMPORT_STEPS_SET = new Set(IMPORT_FLOW);
+
+export const isImport = (o) => {
+  if (!o) return false;
+  const t = String(o.tipo_trabajo || "").toLowerCase();
+  if (t.includes("import")) return true;
+  if (IMPORT_STEPS_SET.has(o.stage)) return true;
+  if (o.stage === "Importación de máquinas") return true;
+  return false;
 };
 
-export function stageStyleOf(stage) {
-  if (!stage) return null;
-  if (STAGE_STYLE_MAP[stage]) return STAGE_STYLE_MAP[stage];
-  return {
-    chip: "bg-zinc-800/60 text-zinc-300 border-zinc-700",
-  };
-}
-export function displayStage(order) {
-  if (!order) return "";
-  const raw = typeof order === "string" ? order : (order.stage || order.etapa || "");
-  if (!raw) return "";
-  if (typeof stepStage === "function") {
-    return stepStage(raw);
+export const displayStage = (o) => {
+  if (!o) return "";
+  if (isImport(o)) return o.paso_actual || o.stage;
+  return o.stage;
+};
+
+export const stageStyleOf = (label) =>
+  STAGE_STYLES[label] || STAGE_STYLES["Importación de máquinas"] || STAGE_STYLES["Ventas"];
+
+export const BOARD_STAGES = [
+  "Ventas", "Diseño 3D", "Impresión", "Impreso", "Vulcanizado",
+  "Ceras e Inyección", "Casting", "Limado y Terminado",
+  "Reparación", "Grabado Láser", "Terminado", "Importación de máquinas",
+];
+
+export const filterOrders = (orders = [], filter, user) => {
+  const isStaff = !!user && ["admin", "ventas"].includes(user.role);
+  const notDelivered = (o) =>
+    !["Entregado", "Entregada al Cliente"].includes(o.stage) && !o.is_archived;
+
+  switch (filter) {
+    case "late":
+      return orders.filter((o) => notDelivered(o) && o.estado_entrega === "atrasado");
+    case "soon":
+      return orders.filter((o) => notDelivered(o) && o.estado_entrega === "por_vencer");
+    case "mine": {
+      if (!user) return [];
+      if (isStaff) return orders.filter(notDelivered);
+      const dept = user.departamento;
+      return orders.filter(
+        (o) =>
+          notDelivered(o) &&
+          (o.asignado_a === user.id ||
+            (Array.isArray(dept) ? dept.includes(o.stage) : dept === o.stage))
+      );
+    }
+    case "open":
+    default:
+      return orders.filter(notDelivered);
   }
-  return raw;
-}
-export function filterOrders(orders = [], filter = null, search = "") {
-  if (!Array.isArray(orders)) return [];
-  const q = String(search || "").trim().toLowerCase();
-
-  let stageFilter = "";
-  let queryFromFilter = "";
-
-  if (typeof filter === "string") {
-    if (filter !== "all" && filter !== "Todos") stageFilter = filter;
-  } else if (filter && typeof filter === "object") {
-    stageFilter = filter.stage || filter.etapa || "";
-    queryFromFilter = String(filter.q || filter.search || filter.query || "").trim().toLowerCase();
-  }
-
-  const needle = q || queryFromFilter;
-
-  return orders.filter((o) => {
-    if (!o) return false;
-    const currentStage = o.stage || o.etapa || "";
-    if (stageFilter && currentStage !== stageFilter) return false;
-    if (!needle) return true;
-    const haystack = [
-      o.codigo, o.code, o.cliente, o.client_name, o.nombre,
-      o.tipo_trabajo, o.metal, o.stage, o.etapa, o.notas,
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(needle);
-  });
-}
-
-export const IMPORT_FLOW = typeof IMPORT_STAGES !== "undefined" ? IMPORT_STAGES : ["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"];
-export const BOARD_STAGES = typeof DEPARTMENTS !== "undefined" ? DEPARTMENTS : STAGES;
-
-export const isImport = (order) => {
-  if (!order) return false;
-  const stage = order.stage || order.etapa || "";
-  return (
-    order.tipo_trabajo === "importacion" ||
-    order.tipo === "Importación de máquinas" ||
-    IMPORT_STAGES.includes(stage)
-  );
 };
