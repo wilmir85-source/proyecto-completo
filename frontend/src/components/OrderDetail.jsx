@@ -55,7 +55,6 @@ const RouteBlock = ({ order }) => order.ruta ? (
         <ResinTag resina={order.resina} />
       </div>
     )}
-    {/* 🟥 ALERTA ROJA DE GRABADO LÁSER */}
     {order.requiere_grabado && (
       <div className="bg-red-950/40 border-2 border-red-600 rounded-lg p-3 mt-3">
         <div className="flex items-center gap-2 text-red-400 font-bold text-sm mb-1">
@@ -72,6 +71,16 @@ const RouteBlock = ({ order }) => order.ruta ? (
   </div>
 );
 
+const esPedidoImportacion = (order) => {
+  if (!order) return false;
+  const t = String(order.tipo_trabajo || "").toLowerCase();
+  if (t.includes("import")) return true;
+  if (order.stage === "Importación de máquinas") return true;
+  if (["Comprada (USA)", "En Bodega USA", "En Vuelo a GT", "En Aduana (GT)", "Lista en Taller", "Entregada al Cliente"].includes(order.stage)) return true;
+  if (Array.isArray(order.ruta) && order.ruta.some((s) => String(s).toLowerCase().includes("bodega") || String(s).toLowerCase().includes("aduan"))) return true;
+  return false;
+};
+
 export const OrderDetail = ({ order: current, users = [], onClose, onChange }) => {
   const { user } = useAuth();
   const last = useRef(null);
@@ -81,8 +90,8 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
   const order = live && base && live.id === base.id && (live.updated_at || "") >= (base.updated_at || "") ? live : base;
   const [busy, setBusy] = useState(false);
 
-  const refresh = async (data) => { 
-    if (data?.id) setLive(data); 
+  const refresh = async (data) => {
+    if (data?.id) setLive(data);
     onChange?.();
     if (base?.id) {
       try {
@@ -97,10 +106,10 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
   const staff = ["admin", "ventas"].includes(user?.role);
   const canEdit = !!order && (staff || order.asignado_a === user?.id || order.stage === user?.departamento);
 
+  const isImport = esPedidoImportacion(order);
   const isEntregado = order?.stage === "Entregado" || order?.stage === "Entregada al Cliente";
   const isTerminado = order?.stage === "Terminado";
 
-  // ✅ TRABAJADOR: Marcar su trabajo como Terminado
   const marcarTerminado = async () => {
     if (!window.confirm("¿Confirmas que terminaste tu parte del trabajo? Se notificará a Ventas/Admin.")) return;
     setBusy(true);
@@ -114,12 +123,13 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     setBusy(false);
   };
 
-  // ✅ ADMIN/VENTAS: Botón Maestro - Cerrar orden en CUALQUIER etapa
+  // ✅ BOTÓN MAESTRO: usa la etapa final correcta según el tipo de pedido
   const cerrarOrden = async () => {
     if (!window.confirm("¿Confirmas cerrar este pedido y marcarlo como entregado al cliente?")) return;
     setBusy(true);
     try {
-      await api.patch(`/orders/${order.id}`, { stage: "Entregado" });
+      const etapaFinal = isImport ? "Entregada al Cliente" : "Entregado";
+      await api.patch(`/orders/${order.id}`, { stage: etapaFinal });
       toast.success("¡Pedido cerrado y entregado al cliente!");
       await refresh();
       onClose?.();
@@ -129,7 +139,6 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     setBusy(false);
   };
 
-  // ✅ ADMIN/VENTAS: Reabrir pedido entregado
   const reabrirPedido = async () => {
     if (!window.confirm("¿Seguro que deseas reabrir este pedido? Volverá a Ventas y se reiniciará el proceso.")) return;
     setBusy(true);
@@ -144,7 +153,6 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
     setBusy(false);
   };
 
-  // ✅ ADMIN/VENTAS: Archivar/Cancelar pedido
   const archivarPedido = async () => {
     if (!window.confirm("¿Estás seguro de eliminar/cancelar este pedido? Se moverá al Historial.")) return;
     setBusy(true);
@@ -213,20 +221,18 @@ export const OrderDetail = ({ order: current, users = [], onClose, onChange }) =
                 </div>
 
                 <div className="flex flex-col gap-3 pt-4 border-t border-[#c5a572]/20">
-                  {/* TRABAJADOR: Marcar terminado */}
                   {canEdit && !staff && !order.ruta && !isTerminado && !isEntregado && (
                     <button onClick={marcarTerminado} disabled={busy} data-testid="btn-mark-finished" className={`${btn} bg-blue-600 hover:bg-blue-500 text-white`}>
                       {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <PackageCheck className="w-5 h-5" />} Marcar mi trabajo como Terminado
                     </button>
                   )}
-                  
-                  {/* 🔒 BOTÓN MAESTRO: Admin/Ventas puede cerrar en CUALQUIER etapa */}
+
                   {staff && !isEntregado && (
                     <button onClick={cerrarOrden} disabled={busy} data-testid="btn-master-close" className={`${btn} bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/40`}>
                       {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5" />} 🔒 Cerrar orden y entregar al cliente
                     </button>
                   )}
-                  
+
                   {staff && isEntregado && (
                     <button onClick={reabrirPedido} disabled={busy} data-testid="btn-reopen-order" className={`${btn} bg-amber-500 hover:bg-amber-400 text-black`}>
                       {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <RotateCcw className="w-5 h-5" />} Reabrir pedido (volver a Ventas)
